@@ -1,0 +1,3027 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#F4F4F5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Folio">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="app-icon-192.png">
+  <link rel="apple-touch-icon" href="app-icon-180.png">
+  <title>Folio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a href="#editor-body" class="skip-link">Ir para o editor</a>
+
+  <!-- Native-style Windows Top-Right Caption Notch (Simple divs with exact --r-card curves) -->
+  <div class="win-chrome-bar">
+    <div class="win-notch-fillet-left" aria-hidden="true"></div>
+    <div class="win-notch-outline" aria-hidden="true"></div>
+    <div class="win-notch-fillet-right" aria-hidden="true"></div>
+    <div class="win-cluster" aria-label="Controles da janela">
+      <button
+        type="button"
+        id="win-min"
+        class="win-btn"
+        aria-label="Minimizar janela"
+        title="Minimizar"
+      ></button>
+      <button
+        type="button"
+        id="win-max"
+        class="win-btn"
+        aria-label="Maximizar ou restaurar janela"
+        title="Maximizar"
+      ></button>
+      <button
+        type="button"
+        id="win-close"
+        class="win-btn win-btn-close"
+        aria-label="Fechar janela"
+        title="Fechar"
+      ></button>
+    </div>
+  </div>
+
+  <div id="app" class="app-stage">
+    <!-- Zen-Style System Texture Overlay (configurable preset & intensity) -->
+    <div id="system-texture-layer" class="system-texture-layer" aria-hidden="true"></div>
+    <!-- Persistent Top-Left Controls (Anchored to 44px Top Bar Centerline) -->
+    <div class="leading-dock" id="leading-dock" role="toolbar" aria-label="Navegação e criação">
+      <button
+        type="button"
+        id="btn-toggle-sidebar"
+        class="icon-btn"
+        aria-label="Alternar barra lateral"
+        aria-expanded="true"
+        title="Alternar barra lateral (Ctrl+\)"
+      ></button>
+      <button
+        type="button"
+        id="btn-new-note"
+        class="icon-btn"
+        aria-label="Criar nova nota"
+        title="Nova nota (Ctrl+N)"
+      ></button>
+      <button
+        type="button"
+        id="btn-calendar-today"
+        class="icon-btn"
+        aria-label="Abrir nota de hoje no Calendário"
+        aria-pressed="false"
+        title="Nota de hoje · Calendário (Ctrl+Shift+C)"
+      ></button>
+      <button
+        type="button"
+        id="btn-sidebar-search"
+        class="icon-btn"
+        aria-label="Buscar notas"
+        aria-pressed="false"
+        title="Buscar notas (Ctrl+K)"
+      ></button>
+    </div>
+
+    <!-- LEFT ROUNDED SUBTLE CARD: Unified Single Sidebar (Notes Library) -->
+    <aside class="card sidebar-stack" id="sidebar" aria-label="Navegação principal">
+      <div class="sidebar-inner">
+        <div class="sidebar-head-card" data-drag-region>
+          <div class="sidebar-head-right">
+            <button
+              type="button"
+              id="btn-nav-back"
+              class="icon-btn"
+              aria-label="Voltar para a tela anterior"
+              title="Voltar (Alt+←)"
+              disabled
+            ></button>
+            <button
+              type="button"
+              id="btn-nav-forward"
+              class="icon-btn"
+              aria-label="Avançar para a próxima tela"
+              title="Avançar (Alt+→)"
+              disabled
+            ></button>
+            <button
+              type="button"
+              id="btn-sidebar-home"
+              class="icon-btn sidebar-home-btn"
+              aria-label="Ir para o Hub inicial"
+              aria-pressed="false"
+              title="Hub inicial (Ctrl+W)"
+            ></button>
+          </div>
+        </div>
+
+        <div class="sidebar-body-card" id="sidebar-body-card">
+          <!-- Panel A: Notes Library (Editor Mode) -->
+          <div id="sidebar-notes-panel" class="sidebar-panel">
+            <div class="sidebar-top-slot" id="sidebar-top-slot">
+              <div class="sidebar-controls">
+              <!-- Row 1: Collapsible Search (toggled by top search button or Ctrl+K) -->
+              <div id="sidebar-search-wrap" class="search-field sidebar-search-full" hidden>
+                <span class="search-icon" data-icon="search"></span>
+                <label for="search-input" class="sr-only">Buscar notas</label>
+                <input
+                  type="search"
+                  id="search-input"
+                  name="search"
+                  class="search-input"
+                  placeholder="Buscar"
+                  autocomplete="off"
+                  spellcheck="false"
+                >
+                <button
+                  type="button"
+                  id="btn-clear-search"
+                  class="search-clear"
+                  aria-label="Limpar busca"
+                  hidden
+                ></button>
+              </div>
+
+              <!-- Row 2: Unified Filter Popover (aligned to sidebar) + Display Mode Icon -->
+              <div class="sidebar-filter-row">
+                <div class="menu-anchor sidebar-filter-anchor">
+                  <button
+                    type="button"
+                    id="btn-filter-menu"
+                    class="sidebar-filter-btn"
+                    aria-label="Filtrar notas, ordenação, pastas e opções"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    title="Filtros, ordenação e coleções"
+                  >
+                    <span class="sidebar-filter-icon" data-icon="sliders-horizontal"></span>
+                    <span id="active-filter-label" class="sidebar-filter-label">Recentes</span>
+                    <span id="active-filter-count" class="count-badge">0</span>
+                  </button>
+
+                  <div id="sidebar-filter-popover" class="popover-card sidebar-filter-popover" role="menu" hidden>
+                    <div class="filter-popover-section">
+                      <span class="filter-popover-heading">Ordenação</span>
+                      <div class="segmented" role="radiogroup" aria-label="Ordenação das notas">
+                        <button type="button" class="seg-btn is-active" data-sort-mode="recent" role="radio" aria-checked="true">Recentes</button>
+                        <button type="button" class="seg-btn" data-sort-mode="date" role="radio" aria-checked="false">Por data</button>
+                      </div>
+                    </div>
+
+                    <div class="filter-popover-section">
+                      <span class="filter-popover-heading">Coleções</span>
+                      <nav class="collection-tabs" aria-label="Coleções">
+                        <button
+                          type="button"
+                          class="collection-tab is-active"
+                          data-collection="all"
+                          aria-current="page"
+                        >
+                          <span>Todas</span>
+                          <span class="count-badge" id="count-all">0</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="collection-tab"
+                          data-collection="pinned"
+                        >
+                          <span>Fixadas</span>
+                          <span class="count-badge" id="count-pinned">0</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="collection-tab"
+                          data-collection="trash"
+                        >
+                          <span>Lixeira</span>
+                          <span class="count-badge" id="count-trash">0</span>
+                        </button>
+                      </nav>
+                    </div>
+
+                    <div class="filter-popover-section">
+                      <div class="filter-popover-row">
+                        <span class="filter-popover-heading">Pastas & Favoritas</span>
+                      </div>
+                      <div class="folders-chips" id="folders-chips"></div>
+                    </div>
+
+                    <div class="filter-popover-footer">
+                      <button
+                        type="button"
+                        id="btn-select-mode"
+                        class="menu-item"
+                        aria-label="Selecionar várias notas"
+                        aria-pressed="false"
+                      >
+                        <span class="menu-item-icon" data-icon="list-checks"></span>
+                        <span>Selecionar várias notas</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  id="btn-sidebar-display-mode"
+                  class="sidebar-view-btn sidebar-icon-toggle"
+                  title="Exibição: Normal (quadrados) — clique para Compacto"
+                  aria-label="Alternar exibição Normal (quadrados) ou Compacto (lista)"
+                >
+                  <span id="sidebar-display-icon" data-icon="layout-grid"></span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Multi-Select Batch Action Bar (Replaces Search+Filter in-place with zero jump) -->
+            <div id="batch-bar" class="batch-bar" aria-hidden="true">
+              <div class="batch-bar-head">
+                <span id="batch-count" class="batch-count">0 selecionadas</span>
+                <div class="batch-head-actions">
+                  <button type="button" id="btn-batch-all" class="batch-mini-btn" aria-label="Selecionar todas as notas visíveis" title="Selecionar todas"></button>
+                  <button type="button" id="btn-batch-cancel" class="batch-mini-btn" aria-label="Cancelar seleção" title="Cancelar (Esc)"></button>
+                </div>
+              </div>
+              <div id="batch-actions-normal" class="batch-actions">
+                <button type="button" class="batch-act-btn" data-batch="favorite" aria-label="Favoritar selecionadas" title="Favoritar"></button>
+                <button type="button" class="batch-act-btn" data-batch="pin" aria-label="Fixar selecionadas" title="Fixar"></button>
+                <button type="button" class="batch-act-btn" data-batch="lock" aria-label="Trancar selecionadas" title="Proteger com senha"></button>
+                <button type="button" class="batch-act-btn" data-batch="move" aria-label="Mover selecionadas para pasta" title="Mover para pasta"></button>
+                <button type="button" class="batch-act-btn is-danger" data-batch="trash" aria-label="Mover selecionadas para lixeira" title="Mover para lixeira"></button>
+              </div>
+              <div id="batch-actions-trash" class="batch-actions" hidden>
+                <button type="button" class="batch-act-btn" data-batch="restore" aria-label="Restaurar selecionadas" title="Restaurar"></button>
+                <button type="button" class="batch-act-btn is-danger" data-batch="delete" aria-label="Excluir selecionadas permanentemente" title="Excluir permanentemente"></button>
+              </div>
+            </div>
+            </div>
+
+            <div id="trash-banner" class="trash-subcard" hidden>
+              <span class="trash-banner-text">Itens na lixeira</span>
+              <button type="button" id="btn-empty-trash" class="btn-inline-danger">Esvaziar</button>
+            </div>
+
+            <!-- Double-click blank space creates a new note -->
+            <div
+              id="notes-list"
+              class="notes-list"
+              role="listbox"
+              aria-label="Notas locais"
+              title="Dê dois cliques em um espaço vazio para criar uma nova nota"
+            ></div>
+          </div>
+
+          <!-- Panel B kept as empty anchor (Settings now opens as a live-preview modal) -->
+          <div id="sidebar-settings-panel" class="sidebar-panel" hidden></div>
+
+          <!-- Bottom Sidebar Dock: Settings & Utilities on the Left of the Engraved Shortcut -->
+          <div class="sidebar-engraved-footer">
+            <div class="sidebar-footer-actions" role="toolbar" aria-label="Ações da barra lateral">
+              <button
+                type="button"
+                id="btn-settings"
+                class="icon-btn sidebar-footer-btn"
+                aria-label="Abrir configurações"
+                aria-pressed="false"
+                title="Configurações (Ctrl+,)"
+              ></button>
+              <button
+                type="button"
+                id="btn-nav-layout"
+                class="icon-btn sidebar-footer-btn"
+                aria-label="Alternar entre barra lateral e abas no topo"
+                aria-pressed="false"
+                title="Alternar abas no topo / barra lateral"
+              ></button>
+              <button
+                type="button"
+                id="btn-always-on-top"
+                class="icon-btn sidebar-footer-btn"
+                aria-label="Manter janela sempre visível no topo"
+                aria-pressed="false"
+                title="Sempre no topo (Ctrl+Shift+T)"
+              ></button>
+            </div>
+            <span
+              id="sidebar-hotkey-engraved"
+              class="engraved-hotkey-stamp"
+              translate="no"
+              aria-hidden="true"
+            ></span>
+          </div>
+        </div>
+      </div>
+      <!-- Draggable Sidebar Resizer Handle -->
+      <div id="sidebar-resizer" class="sidebar-resizer" title="Arraste para redimensionar a barra lateral"></div>
+    </aside>
+
+    <!-- MAIN COLUMN: Unified Main Card (Top Command Bar + Divider + Workspace Row) -->
+    <section class="card main-stack" id="main-panel" aria-label="Área principal">
+      <!-- Top Command Bar (44px, merged with main card via bottom divider) -->
+      <header class="command-card" id="titlebar" role="banner" data-drag-region>
+        <!-- Left/Main Zone: Mirrors Central Content Card Width so Note Actions align flush with its right edge -->
+        <div class="cmd-main-zone" data-drag-region>
+          <div class="cmd-leading" data-drag-region>
+            <!-- Realigned Sidebar Home Button (shown automatically in Tabs mode or when sidebar is collapsed) -->
+            <button
+              type="button"
+              id="btn-top-home"
+              class="icon-btn topbar-sidebar-only"
+              aria-label="Ir para o Hub inicial"
+              aria-pressed="false"
+              title="Hub inicial (Ctrl+W)"
+            ></button>
+            <div id="toolbar-breadcrumb" class="cmd-breadcrumb" data-drag-region hidden></div>
+            <!-- Browser-Style Top Tabs Strip (Embedded directly inside the top bar when nav_layout="tabs") -->
+            <div id="top-tabs-bar" class="top-tabs-bar" role="tablist" aria-label="Abas abertas" hidden>
+              <div id="top-tabs-scroll" class="top-tabs-scroll"></div>
+            </div>
+          </div>
+
+          <div class="cmd-drag-flex" data-drag-region></div>
+
+          <!-- Active Note Actions: Minimalist Essentials Only (Favorite, Pin, Lock, Trash, More) -->
+          <div class="note-header-actions" id="toolbar-doc-actions" role="toolbar" aria-label="Opções da nota" hidden>
+            <button
+              type="button"
+              id="btn-fav-note"
+              class="icon-btn"
+              aria-label="Favoritar nota"
+              aria-pressed="false"
+              title="Favoritar nota"
+            ></button>
+
+            <button
+              type="button"
+              id="btn-pin-note"
+              class="icon-btn"
+              aria-label="Fixar nota em destaque (máx. 6)"
+              aria-pressed="false"
+              title="Fixar nota em bloco (Ctrl+Shift+P · máx. 6)"
+            ></button>
+
+            <button
+              type="button"
+              id="btn-lock-note"
+              class="icon-btn"
+              aria-label="Proteger nota com senha local"
+              aria-pressed="false"
+              title="Proteger nota (Ctrl+L)"
+            ></button>
+
+            <button
+              type="button"
+              id="btn-page-style"
+              class="icon-btn"
+              aria-label="Estilo, papel e texturas da nota"
+              aria-pressed="false"
+              title="Estilo, papel e texturas da nota"
+            ></button>
+
+            <button
+              type="button"
+              id="btn-trash-note"
+              class="icon-btn icon-btn-danger"
+              aria-label="Excluir nota"
+              title="Mover para a lixeira (Ctrl+Shift+Backspace)"
+            ></button>
+
+            <div class="menu-anchor">
+              <button
+                type="button"
+                id="btn-more-menu"
+                class="icon-btn"
+                aria-label="Mais ações da nota"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                title="Mais ações da nota"
+              ></button>
+
+              <div id="more-menu" class="popover-card" role="menu" hidden>
+                <button type="button" class="menu-item" role="menuitem" data-menu-action="spellcheck-note">
+                  <span class="menu-item-icon" data-icon="check"></span>
+                  <span>Corrigir ortografia da nota</span>
+                </button>
+                <button type="button" class="menu-item" role="menuitem" data-menu-action="spellcheck-settings">
+                  <span class="menu-item-icon" data-icon="sparkles"></span>
+                  <span>Corretor ortográfico (Editor)</span>
+                </button>
+                <button type="button" class="menu-item" role="menuitem" data-menu-action="toggle-md-preview" id="menu-md-preview-item" hidden>
+                  <span class="menu-item-icon" data-icon="eye"></span>
+                  <span>Alternar pré-visualização Markdown</span>
+                </button>
+
+                <div class="menu-group-gap">
+                  <button type="button" class="menu-item" role="menuitem" data-menu-action="calendar-date" id="menu-calendar-date-item">
+                    <span class="menu-item-icon" data-icon="calendar"></span>
+                    <span id="menu-calendar-date-label">Vincular a uma data</span>
+                  </button>
+                  <button type="button" class="menu-item" role="menuitem" data-menu-action="pick-icon">
+                    <span class="menu-item-icon" data-icon="sparkles"></span>
+                    <span id="menu-pick-icon-label">Adicionar ícone / emoji</span>
+                  </button>
+                </div>
+
+                <div class="menu-group-gap">
+                  <button type="button" class="menu-item" role="menuitem" data-menu-action="export-pdf">
+                    <span class="menu-item-icon" data-icon="file-down"></span>
+                    <span>Exportar como PDF (.pdf)</span>
+                  </button>
+                  <button type="button" class="menu-item" role="menuitem" data-menu-action="export-md">
+                    <span class="menu-item-icon" data-icon="download"></span>
+                    <span>Exportar arquivo (.md)</span>
+                  </button>
+                  <button type="button" class="menu-item" role="menuitem" data-menu-action="copy-md">
+                    <span class="menu-item-icon" data-icon="file-text"></span>
+                    <span>Copiar Markdown</span>
+                  </button>
+                  <button type="button" class="menu-item" role="menuitem" data-menu-action="move-folder">
+                    <span class="menu-item-icon" data-icon="folder-input"></span>
+                    <span>Mover para pasta</span>
+                  </button>
+                  <button type="button" class="menu-item" role="menuitem" data-menu-action="duplicate">
+                    <span class="menu-item-icon" data-icon="copy"></span>
+                    <span>Duplicar nota</span>
+                  </button>
+                  <button type="button" class="menu-item" role="menuitem" data-menu-action="properties">
+                    <span class="menu-item-icon" data-icon="info"></span>
+                    <span>Propriedades da nota</span>
+                  </button>
+                  <button type="button" class="menu-item" role="menuitem" data-menu-action="reveal-folder">
+                    <span class="menu-item-icon" data-icon="external-link"></span>
+                    <span>Abrir no Explorer</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+          <!-- Realigned Sidebar Footer Icons (Visible in Tabs Mode or when Sidebar is collapsed) -->
+          <div id="topbar-utility-cluster" class="cmd-cluster topbar-sidebar-only" role="toolbar" aria-label="Utilitários rápidos">
+            <button
+              type="button"
+              id="btn-top-nav-layout"
+              class="icon-btn"
+              aria-label="Alternar entre barra lateral e abas no topo"
+              aria-pressed="false"
+              title="Alternar barra lateral / abas no topo"
+            ></button>
+            <button
+              type="button"
+              id="btn-top-always-on-top"
+              class="icon-btn"
+              aria-label="Manter janela sempre visível no topo"
+              aria-pressed="false"
+              title="Sempre no topo (Ctrl+Shift+T)"
+            ></button>
+            <button
+              type="button"
+              id="btn-top-settings"
+              class="icon-btn"
+              aria-label="Abrir configurações"
+              aria-pressed="false"
+              title="Configurações (Ctrl+,)"
+            ></button>
+          </div>
+
+        <!-- Right/Trailing Zone: Right panel tabs, toggle and window controls space -->
+        <div class="cmd-trailing cmd-trailing-zone" id="titlebar-trailing" data-drag-region>
+          <div class="inspector-top-tabs" id="inspector-top-tabs">
+          <div class="inspector-seg" role="tablist" aria-label="Seções do painel direito">
+            <button type="button" id="tab-inspector-outline" class="icon-btn inspector-tab-btn is-active" role="tab" aria-selected="true" data-inspector-tab="outline" data-sidebar-icon="tab-outline" aria-label="Seções" title="Seções">
+              <span data-icon="list"></span>
+            </button>
+            <button type="button" id="tab-inspector-calendar" class="icon-btn inspector-tab-btn" role="tab" aria-selected="false" data-inspector-tab="calendar" data-sidebar-icon="tab-calendar" aria-label="Agenda" title="Agenda">
+              <span data-icon="calendar"></span>
+            </button>
+            <button type="button" id="tab-inspector-files" class="icon-btn inspector-tab-btn" role="tab" aria-selected="false" data-inspector-tab="files" data-sidebar-icon="tab-files" aria-label="Arquivos" title="Arquivos">
+              <span data-icon="folder"></span>
+            </button>
+            <button type="button" id="tab-inspector-style" class="icon-btn inspector-tab-btn" role="tab" aria-selected="false" data-inspector-tab="style" data-sidebar-icon="tab-style" aria-label="Estilo" title="Estilo">
+              <span data-icon="paintbrush"></span>
+            </button>
+          </div>
+          </div>
+          <button
+            type="button"
+            id="btn-collapse-outline"
+            class="icon-btn outline-collapse-btn"
+            aria-label="Minimizar painel direito"
+            title="Minimizar painel direito (Ctrl+Shift+O)"
+          ></button>
+        </div>
+      </header>
+
+      <!-- ROW 2: Aligned Workspace Row (Writing+Info + Collapsible Right Inspector) -->
+      <div class="workspace-row" id="workspace-row">
+        <!-- UNIFIED WRITING SURFACE: Writing Page / Homepage + Transparent Bottom Info -->
+        <main class="workspace-card" id="editor-view" data-tools-layout="figma" data-tools-open="false" tabindex="-1">
+
+          <!-- Retractable Pull Handle (Adapts to Dock Inferior / Rail Lateral / Faixa Superior) -->
+          <button
+            type="button"
+            id="btn-tools-handle"
+            class="tools-handle"
+            aria-label="Expandir barra de ações rápidas"
+            title="Abrir ações rápidas (Ctrl+Shift+F)"
+            hidden
+          >
+            <span id="tools-handle-icon" class="tools-handle-icon"></span>
+            <span id="tools-handle-label" class="tools-handle-label">Ações</span>
+          </button>
+
+          <!-- Retractable Quick-Actions Bar (Expanded Comfortable Pill + Merging Sub-Bar Trays) -->
+          <div id="format-bar-wrap" class="quick-actions-wrap" hidden>
+            <div id="format-bar" class="quick-actions-bar" role="toolbar" aria-label="Ações rápidas de edição">
+              <div class="qa-group">
+                <div class="qa-buttons">
+                  <button type="button" class="tool-btn" data-fmt="undo" aria-label="Desfazer" title="Desfazer (Ctrl+Z)"></button>
+                  <button type="button" class="tool-btn" data-fmt="redo" aria-label="Refazer" title="Refazer (Ctrl+Y)"></button>
+                </div>
+                <span class="qa-ribbon-label">Histórico</span>
+              </div>
+
+              <div class="qa-group">
+                <div class="qa-buttons">
+                  <button type="button" class="tool-btn" data-fmt="bold" aria-label="Negrito" title="Negrito (Ctrl+B)"></button>
+                  <button type="button" class="tool-btn" data-fmt="italic" aria-label="Itálico" title="Itálico (Ctrl+I)"></button>
+                  <button type="button" class="tool-btn" data-fmt="underline" aria-label="Sublinhado" title="Sublinhado (Ctrl+U)"><span style="text-decoration:underline;font-weight:700;font-size:13.5px">U</span></button>
+                  <div class="qa-subbar-group" data-subbar="text-color" data-open="false">
+                    <button
+                      type="button"
+                      id="btn-text-color"
+                      class="tool-btn qa-sub-trigger text-color-btn"
+                      data-sub-toggle="text-color"
+                      aria-label="Cor do texto e destaque"
+                      aria-expanded="false"
+                      title="Cor do texto e marca-texto"
+                    >
+                      <span class="text-color-glyph">A</span>
+                      <span id="text-color-bar" class="text-color-bar"></span>
+                    </button>
+                    <div id="text-color-popover" class="qa-sub-tray qa-color-tray" role="group" aria-label="Cor do texto e destaque">
+                      <div class="qa-sub-tray-inner docs-color-panel">
+                        <div class="docs-color-section">
+                          <div class="docs-color-head">
+                            <span class="docs-color-title">Cor do texto</span>
+                            <button type="button" class="docs-color-reset" data-inline-color="" title="Restaurar cor padrão">Automático</button>
+                          </div>
+                          <div id="inline-text-colors" class="docs-color-matrix">
+                            <!-- Row 1: Grayscale -->
+                            <button type="button" class="docs-swatch" data-inline-color="#000000" style="--sw:#000000" title="Preto"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#434343" style="--sw:#434343" title="Cinza escuro 4"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#666666" style="--sw:#666666" title="Cinza escuro 3"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#999999" style="--sw:#999999" title="Cinza escuro 1"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#B7B7B7" style="--sw:#B7B7B7" title="Cinza"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#CCCCCC" style="--sw:#CCCCCC" title="Cinza claro 1"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#D9D9D9" style="--sw:#D9D9D9" title="Cinza claro 2"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#EFEFEF" style="--sw:#EFEFEF" title="Cinza claro 3"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#F3F3F3" style="--sw:#F3F3F3" title="Quase branco"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#FFFFFF" style="--sw:#FFFFFF" title="Branco"></button>
+                            <!-- Row 2: Standard Docs/Word Vivid -->
+                            <button type="button" class="docs-swatch" data-inline-color="#980000" style="--sw:#980000" title="Vermelho escuro"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#DC2626" style="--sw:#DC2626" title="Vermelho"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#EA580C" style="--sw:#EA580C" title="Laranja"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#CA8A04" style="--sw:#CA8A04" title="Amarelo escuro"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#16A34A" style="--sw:#16A34A" title="Verde"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#0891B2" style="--sw:#0891B2" title="Ciano"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#2563EB" style="--sw:#2563EB" title="Azul"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#1D4ED8" style="--sw:#1D4ED8" title="Azul royal"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#7C3AED" style="--sw:#7C3AED" title="Roxo"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#DB2777" style="--sw:#DB2777" title="Magenta"></button>
+                            <!-- Row 3: Soft / Pastel -->
+                            <button type="button" class="docs-swatch" data-inline-color="#E6B8AF" style="--sw:#E6B8AF" title="Salmão claro"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#F4CCCC" style="--sw:#F4CCCC" title="Rosa claro"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#FCE5CD" style="--sw:#FCE5CD" title="Pêssego"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#FFF2CC" style="--sw:#FFF2CC" title="Creme"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#D9EAD3" style="--sw:#D9EAD3" title="Menta"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#D0E0E3" style="--sw:#D0E0E3" title="Água"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#C9DAF8" style="--sw:#C9DAF8" title="Azul claro"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#CFE2F3" style="--sw:#CFE2F3" title="Celeste"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#D9D2E9" style="--sw:#D9D2E9" title="Lavanda"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#EAD1DC" style="--sw:#EAD1DC" title="Orquídea"></button>
+                            <!-- Row 4: Medium -->
+                            <button type="button" class="docs-swatch" data-inline-color="#CC4125" style="--sw:#CC4125" title="Terracota"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#E06666" style="--sw:#E06666" title="Coral"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#F6B26B" style="--sw:#F6B26B" title="Âmbar suave"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#EAB308" style="--sw:#EAB308" title="Ouro"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#22C55E" style="--sw:#22C55E" title="Esmeralda"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#14B8A6" style="--sw:#14B8A6" title="Turquesa"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#3B82F6" style="--sw:#3B82F6" title="Azul médio"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#6366F1" style="--sw:#6366F1" title="Índigo"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#A855F7" style="--sw:#A855F7" title="Violeta"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#EC4899" style="--sw:#EC4899" title="Rosa"></button>
+                            <!-- Row 5: Deep Editorial -->
+                            <button type="button" class="docs-swatch" data-inline-color="#85200C" style="--sw:#85200C" title="Marrom"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#991B1B" style="--sw:#991B1B" title="Bordô"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#B45309" style="--sw:#B45309" title="Ocre"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#854D0E" style="--sw:#854D0E" title="Oliva"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#166534" style="--sw:#166534" title="Floresta"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#115E59" style="--sw:#115E59" title="Petróleo"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#1E40AF" style="--sw:#1E40AF" title="Marinho"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#3730A3" style="--sw:#3730A3" title="Índigo escuro"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#581C87" style="--sw:#581C87" title="Ameixa"></button>
+                            <button type="button" class="docs-swatch" data-inline-color="#831843" style="--sw:#831843" title="Vinho"></button>
+                          </div>
+                          <label class="docs-color-custom-btn" title="Escolher cor personalizada">
+                            <span>+ Personalizada</span>
+                            <input type="color" id="inline-text-custom-color" value="#2563EB" aria-label="Cor personalizada do texto">
+                          </label>
+                        </div>
+
+                        <div class="docs-color-sep" aria-hidden="true"></div>
+
+                        <div class="docs-color-section">
+                          <div class="docs-color-head">
+                            <span class="docs-color-title">Marca-texto</span>
+                            <button type="button" class="docs-color-reset" data-inline-hl="" title="Remover destaque">Nenhum</button>
+                          </div>
+                          <div id="inline-highlight-colors" class="docs-hl-row">
+                            <button type="button" class="docs-hl-swatch" data-inline-hl="rgba(250, 204, 21, 0.36)" style="--hl:#FDE047" title="Amarelo"></button>
+                            <button type="button" class="docs-hl-swatch" data-inline-hl="rgba(52, 211, 153, 0.32)" style="--hl:#6EE7B7" title="Verde"></button>
+                            <button type="button" class="docs-hl-swatch" data-inline-hl="rgba(34, 211, 238, 0.30)" style="--hl:#67E8F9" title="Ciano"></button>
+                            <button type="button" class="docs-hl-swatch" data-inline-hl="rgba(96, 165, 250, 0.30)" style="--hl:#93C5FD" title="Azul"></button>
+                            <button type="button" class="docs-hl-swatch" data-inline-hl="rgba(244, 114, 182, 0.30)" style="--hl:#F9A8D4" title="Rosa"></button>
+                            <button type="button" class="docs-hl-swatch" data-inline-hl="rgba(167, 139, 250, 0.30)" style="--hl:#C4B5FD" title="Roxo"></button>
+                            <button type="button" class="docs-hl-swatch" data-inline-hl="rgba(251, 146, 60, 0.32)" style="--hl:#FDBA74" title="Laranja"></button>
+                            <button type="button" class="docs-hl-swatch" data-inline-hl="rgba(148, 163, 184, 0.30)" style="--hl:#CBD5E1" title="Cinza"></button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="qa-subbar-group" data-subbar="headings" data-open="false">
+                    <button type="button" class="tool-btn qa-sub-trigger" data-sub-toggle="headings" aria-expanded="false" aria-label="Títulos e tachado" title="Títulos e estilo">
+                      <span class="qa-sub-icon" data-sub-icon="headings"></span>
+                      <span class="qa-sub-caret" aria-hidden="true"></span>
+                    </button>
+                    <div class="qa-sub-tray" role="group" aria-label="Títulos e estilo">
+                      <div class="qa-sub-tray-inner">
+                        <button type="button" class="tool-btn" data-fmt="h1" aria-label="Título grande" title="Título H1"></button>
+                        <button type="button" class="tool-btn" data-fmt="h2" aria-label="Subtítulo" title="Subtítulo H2"></button>
+                        <button type="button" class="tool-btn" data-fmt="strike" aria-label="Tachado" title="Tachado (Ctrl+Shift+X)"></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <span class="qa-ribbon-label">Texto</span>
+              </div>
+
+              <div class="qa-group">
+                <div class="qa-buttons">
+                  <div class="qa-subbar-group" data-subbar="align" data-open="false">
+                    <button type="button" class="tool-btn qa-sub-trigger" data-sub-toggle="align" aria-expanded="false" aria-label="Alinhamento de texto" title="Alinhamento">
+                      <span class="qa-sub-icon" data-sub-icon="align"></span>
+                      <span class="qa-sub-caret" aria-hidden="true"></span>
+                    </button>
+                    <div class="qa-sub-tray" role="group" aria-label="Alinhamento">
+                      <div class="qa-sub-tray-inner">
+                        <button type="button" class="tool-btn" data-fmt="align-left" aria-label="Alinhar à esquerda" title="Alinhar texto à esquerda"></button>
+                        <button type="button" class="tool-btn" data-fmt="align-center" aria-label="Centralizar texto" title="Centralizar texto"></button>
+                        <button type="button" class="tool-btn" data-fmt="align-right" aria-label="Alinhar à direita" title="Alinhar texto à direita"></button>
+                        <button type="button" class="tool-btn" data-fmt="align-justify" aria-label="Justificar texto" title="Justificar texto"></button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="qa-subbar-group" data-subbar="lists" data-open="false">
+                    <button type="button" class="tool-btn qa-sub-trigger" data-sub-toggle="lists" aria-expanded="false" aria-label="Listas e tarefas" title="Listas e tarefas">
+                      <span class="qa-sub-icon" data-sub-icon="lists"></span>
+                      <span class="qa-sub-caret" aria-hidden="true"></span>
+                    </button>
+                    <div class="qa-sub-tray" role="group" aria-label="Listas">
+                      <div class="qa-sub-tray-inner">
+                        <button type="button" class="tool-btn" data-fmt="list" aria-label="Lista com marcadores" title="Lista com marcadores"></button>
+                        <button type="button" class="tool-btn" data-fmt="ol" aria-label="Lista numerada" title="Lista numerada"></button>
+                        <button type="button" class="tool-btn" data-fmt="checklist" aria-label="Lista de tarefas" title="Lista de tarefas"></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <span class="qa-ribbon-label">Parágrafo</span>
+              </div>
+
+              <div class="qa-group">
+                <div class="qa-buttons">
+                  <button type="button" class="tool-btn" data-fmt="table" aria-label="Inserir tabela" title="Inserir tabela"></button>
+                  <button type="button" class="tool-btn" data-fmt="drawing" aria-label="Desenhar na nota" title="Abrir aba de desenho na nota (Ctrl+Shift+D)"></button>
+
+                  <div class="qa-subbar-group" data-subbar="insert" data-open="false">
+                    <button type="button" class="tool-btn qa-sub-trigger" data-sub-toggle="insert" aria-expanded="false" aria-label="Inserir blocos e mídia" title="Mais blocos e mídia">
+                      <span class="qa-sub-icon" data-sub-icon="insert"></span>
+                      <span class="qa-sub-caret" aria-hidden="true"></span>
+                    </button>
+                    <div class="qa-sub-tray" role="group" aria-label="Blocos e mídia">
+                      <div class="qa-sub-tray-inner">
+                        <button type="button" class="tool-btn" data-fmt="quote" aria-label="Citação" title="Bloco de citação"></button>
+                        <button type="button" class="tool-btn" data-fmt="code" aria-label="Código inline" title="Código inline"></button>
+                        <button type="button" class="tool-btn" data-fmt="codeblock" aria-label="Bloco de código" title="Bloco de código"></button>
+                        <button type="button" class="tool-btn" data-fmt="image" aria-label="Inserir imagem otimizada" title="Inserir imagem (WebP até 5 MB)"></button>
+                        <button type="button" class="tool-btn" data-fmt="video" aria-label="Inserir vídeo" title="Inserir vídeo (MP4/WebM/MOV até 50 MB)"></button>
+                        <button type="button" class="tool-btn" data-fmt="attachment" aria-label="Anexar PDF ou documento" title="Anexar PDF / Documento (até 15 MB)"></button>
+                        <button type="button" class="tool-btn" data-fmt="audio" aria-label="Inserir áudio" title="Inserir áudio (até 10 MB)"></button>
+                        <button type="button" class="tool-btn" data-fmt="hr" aria-label="Linha separadora" title="Separador"></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <span class="qa-ribbon-label">Inserir</span>
+              </div>
+
+              <div class="qa-group">
+                <div class="qa-buttons">
+                  <button type="button" class="tool-btn" data-fmt="find" aria-label="Localizar na nota" title="Localizar na nota (Ctrl+F)"></button>
+                </div>
+                <span class="qa-ribbon-label">Busca</span>
+              </div>
+
+              <!-- Contextual Table Module: next to the text tools while the caret is in a table. A single
+                   "more options" button keeps the bar compact; its flyout has one page per subject. -->
+              <div id="qa-table-group" class="qa-group qa-table-group" hidden>
+                <div class="qa-buttons">
+                  <div class="qa-subbar-group" data-subbar="tbl-more" data-open="false">
+                    <button type="button" class="tool-btn qa-sub-trigger qa-tbl-trigger" data-sub-toggle="tbl-more" aria-expanded="false" aria-label="Opções da tabela" title="Opções da tabela">
+                      <span class="qa-sub-icon" data-sub-icon="tbl-more"></span>
+                    </button>
+                    <div class="qa-sub-tray qa-tbl-tray" role="group" aria-label="Opções da tabela">
+                      <div class="qa-sub-tray-inner qa-tbl-panel">
+                        <div class="qa-tbl-seg qa-tbl-seg-wide qa-tbl-tabs" role="group" aria-label="Assunto">
+                          <button type="button" data-tbl-tab="struct" aria-pressed="true" title="Linhas e colunas">Linhas</button>
+                          <button type="button" data-tbl-tab="col" aria-pressed="false" title="Tipo e ordem da coluna">Coluna</button>
+                          <button type="button" data-tbl-tab="cell" aria-pressed="false" title="Cor, alinhamento e bordas">Células</button>
+                          <button type="button" data-tbl-tab="whole" aria-pressed="false" title="Estilo e opções da tabela">Tabela</button>
+                        </div>
+                        <div class="qa-tbl-page qa-tbl-panel-cols" data-tbl-page="struct">
+                        <div class="qa-tbl-list">
+                          <span class="qa-tbl-sec-lbl">Linha</span>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="add-row-above"><span data-tbl-ico="arrow-up"></span>Inserir acima</button>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="add-row"><span data-tbl-ico="arrow-down"></span>Inserir abaixo</button>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="dup-row"><span data-tbl-ico="copy"></span>Duplicar</button>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="move-row-up"><span data-tbl-ico="chevron-up"></span>Mover para cima</button>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="move-row-down"><span data-tbl-ico="chevron-down"></span>Mover para baixo</button>
+                          <button type="button" class="qa-tbl-item is-danger" data-tbl-act="del-row"><span data-tbl-ico="trash-2"></span>Excluir linha</button>
+                        </div>
+                        <div class="qa-tbl-list">
+                          <span class="qa-tbl-sec-lbl">Coluna</span>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="add-col-left"><span data-tbl-ico="arrow-left"></span>Inserir à esquerda</button>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="add-col"><span data-tbl-ico="arrow-right"></span>Inserir à direita</button>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="dup-col"><span data-tbl-ico="copy"></span>Duplicar</button>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="move-col-left"><span data-tbl-ico="chevron-left"></span>Mover para a esquerda</button>
+                          <button type="button" class="qa-tbl-item" data-tbl-act="move-col-right"><span data-tbl-ico="chevron-right"></span>Mover para a direita</button>
+                          <button type="button" class="qa-tbl-item is-danger" data-tbl-act="del-col"><span data-tbl-ico="trash-2"></span>Excluir coluna</button>
+                        </div>
+                        </div>
+                        <div class="qa-tbl-page" data-tbl-page="col" hidden>
+                        <span class="qa-tbl-sec-lbl">Tipo da coluna</span>
+                        <div class="qa-tbl-chips">
+                          <button type="button" class="qa-tbl-chip" data-tbl-col-type="text"><span data-tbl-ico="type"></span>Texto</button>
+                          <button type="button" class="qa-tbl-chip" data-tbl-col-type="number"><span data-tbl-ico="hash"></span>Número</button>
+                          <button type="button" class="qa-tbl-chip" data-tbl-col-type="select"><span data-tbl-ico="circle-dot"></span>Seleção</button>
+                          <button type="button" class="qa-tbl-chip" data-tbl-col-type="date"><span data-tbl-ico="calendar"></span>Data</button>
+                          <button type="button" class="qa-tbl-chip" data-tbl-col-type="check"><span data-tbl-ico="square-check"></span>Caixa</button>
+                        </div>
+                        <span class="qa-tbl-sec-lbl">Ordenar linhas por esta coluna</span>
+                        <div class="qa-tbl-chips">
+                          <button type="button" class="qa-tbl-chip" data-tbl-act="sort-asc"><span data-tbl-ico="arrow-down-a-z"></span>A → Z</button>
+                          <button type="button" class="qa-tbl-chip" data-tbl-act="sort-desc"><span data-tbl-ico="arrow-down-z-a"></span>Z → A</button>
+                        </div>
+                        </div>
+                        <div class="qa-tbl-page" data-tbl-page="cell" hidden>
+                        <span class="qa-tbl-sec-lbl">Cores</span>
+                        <div data-ft-color-slot></div>
+                        <span class="qa-tbl-sec-lbl">Alinhamento</span>
+                        <div class="qa-tbl-chips">
+                          <button type="button" class="qa-tbl-chip is-icon" data-tbl-act="align-left" title="Alinhar à esquerda" aria-label="Alinhar à esquerda"><span data-tbl-ico="align-left"></span></button>
+                          <button type="button" class="qa-tbl-chip is-icon" data-tbl-act="align-center" title="Centralizar" aria-label="Centralizar"><span data-tbl-ico="align-center"></span></button>
+                          <button type="button" class="qa-tbl-chip is-icon" data-tbl-act="align-right" title="Alinhar à direita" aria-label="Alinhar à direita"><span data-tbl-ico="align-right"></span></button>
+                        </div>
+                        <div class="qa-tbl-chips">
+                          <button type="button" class="qa-tbl-chip" data-tbl-act="reset-style" title="Remove cores, alinhamento e bordas das células selecionadas"><span data-tbl-ico="rotate-ccw"></span>Redefinir estilo</button>
+                          <button type="button" class="qa-tbl-chip" data-tbl-act="clear-cells" title="Apaga o conteúdo das células selecionadas"><span data-tbl-ico="eraser"></span>Limpar conteúdo</button>
+                        </div>
+                        <span class="qa-tbl-sec-lbl">Bordas</span>
+                        <div class="qa-tbl-chips">
+                          <button type="button" class="tbl-color-dot is-reset" data-tbl-border-color="" title="Borda padrão">×</button>
+                          <button type="button" class="tbl-color-dot" data-tbl-border-color="#171717" style="--tc:#171717" title="Preto"></button>
+                          <button type="button" class="tbl-color-dot" data-tbl-border-color="#71717A" style="--tc:#71717A" title="Cinza"></button>
+                          <button type="button" class="tbl-color-dot" data-tbl-border-color="#337EA9" style="--tc:#337EA9" title="Azul"></button>
+                          <button type="button" class="tbl-color-dot" data-tbl-border-color="#448361" style="--tc:#448361" title="Verde"></button>
+                          <button type="button" class="tbl-color-dot" data-tbl-border-color="#D44C47" style="--tc:#D44C47" title="Vermelho"></button>
+                          <label class="tbl-color-dot is-custom" title="Cor personalizada da borda">
+                            <span aria-hidden="true">+</span>
+                            <input type="color" id="tbl-custom-border-color" value="#2563EB" aria-label="Cor personalizada da borda">
+                          </label>
+                        </div>
+                        <div class="qa-tbl-chips">
+                          <div class="qa-tbl-seg" role="group" aria-label="Espessura da borda">
+                            <button type="button" data-tbl-border-width="0" title="Sem borda">0</button>
+                            <button type="button" data-tbl-border-width="1" title="Fina">1</button>
+                            <button type="button" data-tbl-border-width="2" title="Média">2</button>
+                            <button type="button" data-tbl-border-width="3" title="Grossa">3</button>
+                          </div>
+                          <div class="qa-tbl-seg" role="group" aria-label="Estilo da borda">
+                            <button type="button" data-tbl-border-style="solid" title="Contínua">━</button>
+                            <button type="button" data-tbl-border-style="dashed" title="Tracejada">╌</button>
+                            <button type="button" data-tbl-border-style="dotted" title="Pontilhada">┄</button>
+                          </div>
+                        </div>
+                        </div>
+                        <div class="qa-tbl-page" data-tbl-page="whole" hidden>
+                        <span class="qa-tbl-sec-lbl">Estilo</span>
+                        <div class="qa-tbl-styles">
+                          <button type="button" class="qa-tbl-style" data-tbl-style="minimal"><span class="qa-tbl-thumb" data-thumb="minimal"><i></i><i></i><i></i></span>Simples</button>
+                          <button type="button" class="qa-tbl-style" data-tbl-style="striped"><span class="qa-tbl-thumb" data-thumb="striped"><i></i><i></i><i></i></span>Zebra</button>
+                          <button type="button" class="qa-tbl-style" data-tbl-style="grid"><span class="qa-tbl-thumb" data-thumb="grid"><i></i><i></i><i></i></span>Grade</button>
+                          <button type="button" class="qa-tbl-style" data-tbl-style="editorial"><span class="qa-tbl-thumb" data-thumb="editorial"><i></i><i></i><i></i></span>Editorial</button>
+                        </div>
+                        <span class="qa-tbl-sec-lbl">Cor do cabeçalho</span>
+                        <div class="qa-tbl-chips">
+                          <button type="button" class="table-accent-dot" data-tbl-accent="" title="Neutro" style="--ta:#A1A1AA"></button>
+                          <button type="button" class="table-accent-dot" data-tbl-accent="blue" title="Azul" style="--ta:#2563EB"></button>
+                          <button type="button" class="table-accent-dot" data-tbl-accent="emerald" title="Verde" style="--ta:#059669"></button>
+                          <button type="button" class="table-accent-dot" data-tbl-accent="amber" title="Âmbar" style="--ta:#D97706"></button>
+                          <button type="button" class="table-accent-dot" data-tbl-accent="rose" title="Rosa" style="--ta:#E11D48"></button>
+                          <button type="button" class="table-accent-dot" data-tbl-accent="violet" title="Violeta" style="--ta:#7C3AED"></button>
+                        </div>
+                        <span class="qa-tbl-sec-lbl">Largura</span>
+                        <div class="qa-tbl-seg qa-tbl-seg-wide" role="group" aria-label="Largura e posição">
+                          <button type="button" data-tbl-align="full">Cheia</button>
+                          <button type="button" data-tbl-align="left">Esquerda</button>
+                          <button type="button" data-tbl-align="center">Centro</button>
+                          <button type="button" data-tbl-align="right">Direita</button>
+                        </div>
+                        <div class="qa-tbl-toggles">
+                          <button type="button" class="qa-tbl-toggle" data-tbl-act="toggle-tasks" aria-pressed="false"><span data-tbl-ico="list-todo"></span><span class="qa-tbl-toggle-txt">Tabela de tarefas<small>A caixa conclui a linha e a guarda em Concluídas</small></span><span class="qa-tbl-switch" aria-hidden="true"></span></button>
+                          <button type="button" class="qa-tbl-toggle" data-tbl-act="toggle-compact" aria-pressed="false"><span data-tbl-ico="rows-3"></span><span class="qa-tbl-toggle-txt">Compacta<small>Linhas mais baixas</small></span><span class="qa-tbl-switch" aria-hidden="true"></span></button>
+                        </div>
+                        <div class="qa-tbl-chips">
+                          <button type="button" class="qa-tbl-chip" data-tbl-act="dup-table"><span data-tbl-ico="copy"></span>Duplicar tabela</button>
+                          <button type="button" class="qa-tbl-chip is-danger" data-tbl-act="del-table"><span data-tbl-ico="trash-2"></span>Excluir tabela</button>
+                        </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                <span class="qa-ribbon-label">Tabela</span>
+              </div>
+
+              <!-- Contextual Media / Image / PDF / Video / Audio Module (replaces text tools when a media block is selected) -->
+              <div id="qa-media-group" class="qa-group qa-media-group" hidden>
+                <div class="qa-buttons qa-contextual-buttons">
+                  <button type="button" class="tbl-pill-btn qa-ctx-back" data-ctx-exit="1" title="Voltar para ferramentas de texto">← Texto</button>
+                  <span class="tbl-tray-sep" aria-hidden="true"></span>
+
+                  <button type="button" class="tbl-pill-btn" data-qa-media-resize="260" title="Pequeno (260px)">P</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-resize="440" title="Médio (440px)">M</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-resize="full" title="Largura total">G</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-resize="0" title="Tamanho original">1:1</button>
+                  <span class="tbl-tray-sep" aria-hidden="true"></span>
+
+                  <button type="button" class="tbl-pill-btn" data-qa-media-layout="left" title="Alinhar à esquerda">Esq.</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-layout="center" title="Centralizar">Centro</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-layout="right" title="Alinhar à direita">Dir.</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-layout="float-left" title="Ao lado do texto (Esquerda)">◧</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-layout="float-right" title="Ao lado do texto (Direita)">◨</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-layout="over-text" title="Sobre o texto (arrastável)">Sobre</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-layout="behind-text" title="Atrás do texto (arrastável)">Atrás</button>
+                  <span class="tbl-tray-sep" aria-hidden="true"></span>
+
+                  <button type="button" class="tbl-pill-btn" id="btn-qa-media-toggle-mode" data-qa-media-act="toggle-mode" title="Alternar cartão / prévia" hidden>Cartão</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-act="open" title="Abrir no visualizador">Abrir</button>
+                  <button type="button" class="tbl-pill-btn" data-qa-media-act="download" title="Baixar arquivo">Baixar</button>
+                  <button type="button" class="tbl-pill-btn is-danger" data-qa-media-act="remove" title="Remover mídia da nota">Remover</button>
+                </div>
+                <span class="qa-ribbon-label" id="qa-media-ribbon-label">Mídia</span>
+              </div>
+
+              <!-- Top ribbon only: holds whatever does not fit on its single line -->
+              <div class="qa-group qa-group-overflow">
+                <div class="qa-buttons">
+                  <div class="qa-subbar-group" data-subbar="overflow" data-open="false">
+                    <button type="button" class="tool-btn qa-sub-trigger" data-sub-toggle="overflow" aria-expanded="false" aria-label="Mais ferramentas" title="Mais ferramentas">
+                      <span class="qa-sub-icon" data-sub-icon="overflow"></span>
+                    </button>
+                    <div class="qa-sub-tray" role="group" aria-label="Mais ferramentas">
+                      <div class="qa-sub-tray-inner qa-overflow"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="qa-group qa-group-meta">
+                <div class="qa-buttons">
+                  <button
+                    type="button"
+                    id="btn-qa-dock"
+                    class="tool-btn"
+                    aria-pressed="false"
+                    aria-label="Fixar a barra na borda"
+                    title="Fixar na borda"
+                  ></button>
+                  <div class="qa-layout-anchor">
+                    <button
+                      type="button"
+                      id="btn-qa-layout"
+                      class="tool-btn"
+                      aria-label="Trocar formato da barra de ações rápidas"
+                      aria-haspopup="menu"
+                      aria-expanded="false"
+                      title="Trocar formato da barra"
+                    ></button>
+                    <div id="qa-layout-menu" class="popover-card qa-layout-menu" role="menu" hidden>
+                      <button type="button" class="menu-item" role="menuitem" data-pick-layout="figma">
+                        <span>Dock Inferior · Base</span>
+                      </button>
+                      <button type="button" class="menu-item" role="menuitem" data-pick-layout="photoshop">
+                        <span>Rail Lateral · Esquerda</span>
+                      </button>
+                      <button type="button" class="menu-item" role="menuitem" data-pick-layout="word">
+                        <span>Faixa Superior · Topo</span>
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    id="btn-qa-retract"
+                    class="tool-btn"
+                    aria-label="Recolher barra de ações rápidas"
+                    title="Recolher (Ctrl+Shift+F)"
+                  ></button>
+                </div>
+                <span class="qa-ribbon-label">Layout</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Find-in-Note Floating Bar (Ctrl+F) -->
+          <div id="find-bar" class="find-subcard" role="search" aria-label="Localizar na nota" hidden>
+            <span class="find-icon" data-icon="search"></span>
+            <label for="find-input" class="sr-only">Localizar texto na nota</label>
+            <input
+              type="text"
+              id="find-input"
+              class="find-input"
+              placeholder="Localizar na nota"
+              autocomplete="off"
+              spellcheck="false"
+            >
+            <span id="find-count" class="find-count">0/0</span>
+            <button type="button" id="find-prev" class="icon-btn find-nav-btn" aria-label="Ocorrência anterior" title="Anterior (Shift+Enter)"></button>
+            <button type="button" id="find-next" class="icon-btn find-nav-btn" aria-label="Próxima ocorrência" title="Próxima (Enter)"></button>
+            <button type="button" id="find-close" class="icon-btn find-nav-btn" aria-label="Fechar busca na nota" title="Fechar (Esc)"></button>
+          </div>
+
+          <!-- Trashed Notice -->
+          <div id="note-trashed-bar" class="notice-subcard-wrap" hidden>
+            <div class="notice-subcard">
+              <div class="inline-notice-copy">
+                <span class="inline-notice-icon" data-icon="trash-2"></span>
+                <span>Esta nota está na lixeira. Restaure para continuar editando.</span>
+              </div>
+              <div class="inline-notice-actions">
+                <button type="button" id="btn-restore-active" class="btn btn-secondary">Restaurar</button>
+                <button type="button" id="btn-delete-active" class="btn btn-danger">Excluir permanentemente</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Locked Note Gate -->
+          <section id="locked-gate" class="locked-gate" hidden aria-label="Nota protegida">
+            <div class="locked-card">
+              <div class="locked-icon" data-icon="lock"></div>
+              <h1 class="locked-title">Nota protegida</h1>
+              <p class="locked-subtitle">O conteúdo está criptografado localmente com AES-256-GCM. Digite a senha do cofre para visualizar e editar.</p>
+              <form id="unlock-form" class="unlock-form" autocomplete="off">
+                <div class="field-block">
+                  <label for="unlock-password" class="field-label">Senha do cofre</label>
+                  <input
+                    type="password"
+                    id="unlock-password"
+                    name="vault-unlock"
+                    class="text-input"
+                    placeholder="Digite sua senha"
+                    autocomplete="off"
+                    required
+                  >
+                  <p id="unlock-error" class="field-error" role="alert" hidden></p>
+                </div>
+                <button type="submit" class="btn btn-primary">Desbloquear nota</button>
+              </form>
+            </div>
+          </section>
+
+          <!-- Empty State -->
+          <section id="empty-state" class="empty-state" hidden aria-label="Nenhuma nota selecionada">
+            <div class="empty-card">
+              <div class="empty-icon" data-icon="file-text"></div>
+              <h1 id="empty-title" class="empty-title">Pronto para anotar</h1>
+              <p id="empty-copy" class="empty-copy">Crie uma nova nota ou dê dois cliques no espaço vazio da barra lateral para começar a escrever.</p>
+              <button type="button" id="btn-empty-create" class="btn btn-primary">Nova nota</button>
+            </div>
+          </section>
+
+          <!-- Homepage / Hub Inicial do App (Minimalist Full-Viewport Adaptive Dashboard) -->
+          <section id="home-view" class="home-view" hidden aria-label="Hub inicial e ações rápidas">
+            <div class="home-scroll">
+              <div class="home-canvas">
+                <!-- Row 1: Calm Editorial Header + Interactive Quick Jump -->
+                <header class="home-header">
+                  <div class="home-hero-copy">
+                    <div class="home-title-row">
+                      <span class="home-hub-badge" data-icon="compass"></span>
+                      <h1 class="home-title" id="home-greeting">Hub</h1>
+                    </div>
+                    <p class="home-subtitle" id="home-subtitle">Seu espaço de notas local-first</p>
+                  </div>
+
+                  <div class="home-hero-controls">
+                    <div class="home-jump-wrap">
+                      <span class="home-jump-icon" data-icon="search"></span>
+                      <input
+                        type="search"
+                        id="home-quick-search"
+                        class="home-jump-input"
+                        placeholder="Filtrar ou criar nota (Enter)…"
+                        autocomplete="off"
+                        spellcheck="false"
+                        aria-label="Filtrar notas no Hub ou criar nota com Enter"
+                      >
+                    </div>
+                    <div class="home-header-actions">
+                      <button type="button" id="btn-home-add-hotkey" class="icon-btn home-util-btn" title="Configurar atalhos personalizados" aria-label="Atalhos">
+                        <span data-icon="keyboard"></span>
+                      </button>
+                      <button type="button" id="btn-home-add-link" class="icon-btn home-util-btn" title="Adicionar acesso rápido / link" aria-label="Novo link">
+                        <span data-icon="link"></span>
+                      </button>
+                      <button type="button" id="btn-home-blank-note" class="btn btn-primary home-primary-cta">
+                        <span data-icon="plus"></span>
+                        <span>Nova nota</span>
+                        <kbd class="inline-kbd">Ctrl+N</kbd>
+                      </button>
+                    </div>
+                  </div>
+                </header>
+
+                <!-- Row 2: Adaptive Quick Actions Strip -->
+                <div class="hub-quick-actions" role="toolbar" aria-label="Ações rápidas do Hub">
+                  <button type="button" class="hub-action-pill" data-hub-action="new-note">
+                    <span class="hub-action-icon" data-icon="square-pen"></span>
+                    <span class="hub-action-label">Nota em branco</span>
+                    <span class="kbd-group"><kbd>Ctrl</kbd><kbd>N</kbd></span>
+                  </button>
+                  <button type="button" class="hub-action-pill" data-hub-action="today-note">
+                    <span class="hub-action-icon" data-icon="calendar"></span>
+                    <span class="hub-action-label">Nota de hoje</span>
+                  </button>
+                  <button type="button" class="hub-action-pill" data-hub-action="search">
+                    <span class="hub-action-icon" data-icon="search"></span>
+                    <span class="hub-action-label">Buscar</span>
+                    <span class="kbd-group"><kbd>Ctrl</kbd><kbd>K</kbd></span>
+                  </button>
+                  <button type="button" class="hub-action-pill" data-hub-action="new-folder">
+                    <span class="hub-action-icon" data-icon="folder-plus"></span>
+                    <span class="hub-action-label">Nova pasta</span>
+                  </button>
+                  <button type="button" class="hub-action-pill hub-action-secondary" data-hub-action="table-note">
+                    <span class="hub-action-icon" data-icon="table"></span>
+                    <span class="hub-action-label">Tabela</span>
+                  </button>
+                  <button type="button" class="hub-action-pill hub-action-secondary" data-hub-action="sketch-note">
+                    <span class="hub-action-icon" data-icon="pen-tool"></span>
+                    <span class="hub-action-label">Desenho</span>
+                  </button>
+                  <button type="button" class="hub-action-pill hub-action-secondary" data-hub-action="settings">
+                    <span class="hub-action-icon" data-icon="settings"></span>
+                    <span class="hub-action-label">Configurações</span>
+                  </button>
+                </div>
+
+                <!-- Row 3: Full-Viewport Adaptive Bento Grid -->
+                <div class="home-bento-stage">
+                  <!-- Main Column: Recent Notes + Pinned -->
+                  <div class="home-col-main">
+                    <section class="home-surface-block" id="home-recent-section">
+                      <div class="home-section-head">
+                        <span class="home-section-title">Continuar escrevendo</span>
+                        <span id="home-recent-count" class="count-badge">0</span>
+                      </div>
+                      <div id="home-recent-grid" class="home-recent-grid"></div>
+                    </section>
+
+                    <section class="home-surface-block" id="home-pinned-section">
+                      <div class="home-section-head">
+                        <span class="home-section-title">Fixadas em destaque</span>
+                        <span id="home-pinned-count" class="count-badge">0 / 6</span>
+                      </div>
+                      <div id="home-pinned-grid" class="pinned-bento-grid" data-count="0"></div>
+                    </section>
+                  </div>
+
+                  <!-- Side Column: Folders + Quick Links + Templates & Hotkeys -->
+                  <div class="home-col-side">
+                    <section class="home-surface-block" id="home-folders-section">
+                      <div class="home-section-head">
+                        <span class="home-section-title">Pastas</span>
+                        <button type="button" id="btn-home-new-folder-inline" class="btn-text-link">+ Nova pasta</button>
+                      </div>
+                      <div id="home-folders-grid" class="home-folders-grid"></div>
+                    </section>
+
+                    <section class="home-surface-block" id="home-links-section">
+                      <div class="home-section-head">
+                        <span class="home-section-title">Acessos rápidos</span>
+                        <button type="button" id="btn-home-add-link-inline" class="btn-text-link">+ Link</button>
+                      </div>
+                      <div id="home-quick-links" class="home-links-grid"></div>
+                    </section>
+
+                    <section class="home-surface-block home-templates-block" id="home-hotkeys-section">
+                      <div class="home-section-head">
+                        <span class="home-section-title">Modelos & atalhos</span>
+                        <button type="button" id="btn-home-manage-hotkeys" class="btn-text-link">Atalhos →</button>
+                      </div>
+                      <div id="home-custom-hotkeys" class="home-hotkeys-grid"></div>
+                      <div class="home-templates-grid">
+                        <button type="button" class="home-template-card" data-template="homepage">
+                          <span class="home-template-emoji" data-icon="home"></span>
+                          <div class="home-template-copy">
+                            <strong>Homepage em nota</strong>
+                            <span class="home-template-desc">Links [[internos]] e tarefas</span>
+                          </div>
+                        </button>
+                        <button type="button" class="home-template-card" data-template="table">
+                          <span class="home-template-emoji" data-icon="table"></span>
+                          <div class="home-template-copy">
+                            <strong>Nota com tabela</strong>
+                            <span class="home-template-desc">Tabela editável e resumo</span>
+                          </div>
+                        </button>
+                        <button type="button" class="home-template-card" data-template="sketch">
+                          <span class="home-template-emoji" data-icon="palette"></span>
+                          <div class="home-template-copy">
+                            <strong>Caderno de desenho</strong>
+                            <span class="home-template-desc">Desenho vetorial na folha</span>
+                          </div>
+                        </button>
+                      </div>
+                    </section>
+                  </div>
+                </div>
+
+                <!-- Row 4: Calm Didactic Guide Strip (Auto-hides on compact/short viewports) -->
+                <footer class="home-guide-strip" aria-label="Dicas rápidas">
+                  <span class="home-guide-item"><kbd>Ctrl+N</kbd> Nova nota</span>
+                  <span class="home-guide-dot" aria-hidden="true"></span>
+                  <span class="home-guide-item"><kbd>Ctrl+K</kbd> Busca rápida</span>
+                  <span class="home-guide-dot" aria-hidden="true"></span>
+                  <span class="home-guide-item">Arraste notas para pastas ou para reordenar</span>
+                  <span class="home-guide-dot" aria-hidden="true"></span>
+                  <span class="home-guide-item">Botão direito em pastas para ícone e cor</span>
+                </footer>
+              </div>
+            </div>
+          </section>
+
+          <!-- Active Writing & Drawing Canvas -->
+          <div id="editor-split" class="editor-split" hidden>
+            <!-- Dedicated Drawing Tools Tab (Shown ONLY when Drawing Mode is active) -->
+            <div id="draw-tools-tab" class="draw-tools-tab" role="toolbar" aria-label="Aba de ferramentas de desenho" hidden>
+              <div class="draw-tab-badge" aria-hidden="true">
+                <span data-icon="pen-tool"></span>
+                <span>Desenho</span>
+              </div>
+
+              <div class="draw-tab-sep" aria-hidden="true"></div>
+
+              <!-- Drawing Tools -->
+              <div class="draw-tab-group" id="draw-tool-group" role="group" aria-label="Ferramentas de desenho">
+                <button type="button" class="draw-tool-btn is-active" data-draw-tool="pen" title="Caneta (P)" aria-label="Caneta" aria-pressed="true"></button>
+                <button type="button" class="draw-tool-btn" data-draw-tool="highlighter" title="Marca-texto (H)" aria-label="Marca-texto" aria-pressed="false"></button>
+                <button type="button" class="draw-tool-btn" data-draw-tool="line" title="Linha reta (L)" aria-label="Linha reta" aria-pressed="false"></button>
+                <button type="button" class="draw-tool-btn" data-draw-tool="arrow" title="Seta (A)" aria-label="Seta" aria-pressed="false"></button>
+                <button type="button" class="draw-tool-btn" data-draw-tool="rect" title="Retângulo (R)" aria-label="Retângulo" aria-pressed="false"></button>
+                <button type="button" class="draw-tool-btn" data-draw-tool="ellipse" title="Círculo / Elipse (O)" aria-label="Círculo ou elipse" aria-pressed="false"></button>
+                <button type="button" class="draw-tool-btn" data-draw-tool="eraser" title="Borracha de traço (E)" aria-label="Borracha" aria-pressed="false"></button>
+              </div>
+
+              <div class="draw-tab-sep" aria-hidden="true"></div>
+
+              <!-- Ink Colors -->
+              <div class="draw-tab-group draw-colors-group" id="draw-colors-group" role="group" aria-label="Cores da tinta">
+                <button type="button" class="draw-swatch is-auto is-active" data-draw-color="auto" title="Tinta adaptável (preto no claro / branco no escuro)" aria-label="Tinta adaptável"></button>
+                <button type="button" class="draw-swatch" data-draw-color="#2563EB" style="--swatch:#2563EB" title="Azul" aria-label="Azul"></button>
+                <button type="button" class="draw-swatch" data-draw-color="#DC2626" style="--swatch:#DC2626" title="Vermelho" aria-label="Vermelho"></button>
+                <button type="button" class="draw-swatch" data-draw-color="#059669" style="--swatch:#059669" title="Verde" aria-label="Verde"></button>
+                <button type="button" class="draw-swatch" data-draw-color="#D97706" style="--swatch:#D97706" title="Âmbar" aria-label="Âmbar"></button>
+                <button type="button" class="draw-swatch" data-draw-color="#7C3AED" style="--swatch:#7C3AED" title="Roxo" aria-label="Roxo"></button>
+                <label class="draw-swatch draw-swatch-custom" title="Cor personalizada">
+                  <input type="color" id="draw-custom-color" value="#EC4899" aria-label="Escolher cor personalizada">
+                </label>
+              </div>
+
+              <div class="draw-tab-sep" aria-hidden="true"></div>
+
+              <!-- Stroke Widths -->
+              <div class="draw-tab-group draw-sizes-group" id="draw-sizes-group" role="group" aria-label="Espessura do traço">
+                <button type="button" class="draw-size-btn" data-draw-size="2" title="Traço fino" aria-label="Traço fino"><span class="draw-size-dot" style="width:4px;height:4px"></span></button>
+                <button type="button" class="draw-size-btn is-active" data-draw-size="3.5" title="Traço médio" aria-label="Traço médio"><span class="draw-size-dot" style="width:7px;height:7px"></span></button>
+                <button type="button" class="draw-size-btn" data-draw-size="6" title="Traço grosso" aria-label="Traço grosso"><span class="draw-size-dot" style="width:10px;height:10px"></span></button>
+                <button type="button" class="draw-size-btn" data-draw-size="11" title="Traço largo" aria-label="Traço largo"><span class="draw-size-dot" style="width:13px;height:13px"></span></button>
+              </div>
+
+              <div class="draw-tab-sep" aria-hidden="true"></div>
+
+              <!-- Paper Guide + Actions -->
+              <div class="draw-tab-group draw-actions-group">
+                <button type="button" id="btn-draw-paper" class="draw-paper-btn" title="Alternar guia da folha (Limpo · Pontilhado · Grade · Pautado)">
+                  <span data-icon="grid-3x3"></span>
+                  <span id="draw-paper-label">Limpo</span>
+                </button>
+                <button type="button" id="btn-draw-undo" class="draw-tool-btn" title="Desfazer traço (Ctrl+Z)" aria-label="Desfazer traço"></button>
+                <button type="button" id="btn-draw-redo" class="draw-tool-btn" title="Refazer traço (Ctrl+Y)" aria-label="Refazer traço"></button>
+                <button type="button" id="btn-draw-toggle-vis" class="draw-tool-btn" title="Ocultar ou mostrar desenhos na nota" aria-label="Alternar visibilidade do desenho" aria-pressed="true"></button>
+                <button type="button" id="btn-draw-clear" class="draw-tool-btn is-danger" title="Limpar todos os traços desta nota" aria-label="Limpar desenho"></button>
+                <button type="button" id="btn-draw-done" class="draw-done-btn" title="Voltar a escrever (Esc)">
+                  <span data-icon="check"></span>
+                  <span>Concluir</span>
+                </button>
+              </div>
+            </div>
+
+            <div id="editor-canvas" class="editor-canvas">
+              <div class="editor-measure" id="editor-measure">
+                <!-- Craft-inspired Editorial Cover Banner (Optional per note) -->
+                <div id="note-page-cover" class="note-page-cover" hidden>
+                  <div class="note-cover-actions">
+                    <button type="button" id="btn-cover-style" class="note-cover-btn" title="Personalizar capa e estilo da página">Estilo</button>
+                    <button type="button" id="btn-cover-remove" class="note-cover-btn" title="Remover capa">Remover</button>
+                  </div>
+                </div>
+
+                <!-- Title Line (Icon/Emoji shown ONLY if chosen; Note Actions live in the Top Bar) -->
+                <div class="note-title-bar">
+                  <div class="note-icon-anchor" id="note-icon-anchor" hidden>
+                    <button
+                      type="button"
+                      id="btn-note-icon"
+                      class="note-icon-trigger"
+                      aria-label="Alterar ou remover ícone da nota"
+                      aria-haspopup="dialog"
+                      aria-expanded="false"
+                      title="Clique para trocar ou remover o ícone da nota"
+                    >
+                      <span id="note-icon-display"></span>
+                    </button>
+                  </div>
+
+                  <label for="editor-title" class="sr-only">Título da nota</label>
+                  <div class="note-title-input-wrap" id="editor-title-wrap">
+                    <input
+                      type="text"
+                      id="editor-title"
+                      name="note-title"
+                      class="editor-title"
+                      placeholder="Sem título"
+                      autocomplete="off"
+                      spellcheck="true"
+                    >
+                    <div id="editor-title-fx" class="editor-title-fx" aria-hidden="true"></div>
+                  </div>
+
+                  <span id="note-lock-pill" class="meta-badge" hidden title="Nota criptografada com AES-256-GCM">
+                    <span data-icon="lock"></span>
+                  </span>
+                </div>
+
+                <!-- Contextual Bar for Calendar Notes (date badge, fallback status, folder & date controls) -->
+                <div id="calendar-note-bar" class="note-context-strip" hidden role="toolbar" aria-label="Ações da nota de calendário">
+                  <span class="note-context-pill is-calendar">
+                    <span data-icon="calendar"></span>
+                    <span id="calendar-note-date-label">Hoje</span>
+                  </span>
+                  <span id="calendar-backup-pill" class="note-context-pill is-fallback" hidden title="Cópia de backup da pasta Calendário usada como fallback">Backup</span>
+                  <div class="note-context-actions">
+                    <button type="button" id="btn-cal-open-panel" class="note-context-btn" title="Abrir calendário na barra direita">Calendário</button>
+                    <button type="button" id="btn-cal-change-date" class="note-context-btn" title="Alterar ou remover data vinculada">Data</button>
+                    <button type="button" id="btn-cal-move-folder" class="note-context-btn is-subtle" title="Escolher pasta onde salvar (mantém backup em Calendário)">Pasta</button>
+                  </div>
+                </div>
+
+                <!-- Note Page Stage: Text Editor + Real In-Note Vector Ink Layer -->
+                <div id="note-page-stage" class="note-page-stage" data-paper="none">
+                  <!-- Mode 1: Normal / Word-like WYSIWYG Editor (Zero visible Markdown symbols) -->
+                  <div
+                    id="rich-editor"
+                    class="rich-editor markdown-preview"
+                    contenteditable="true"
+                    role="textbox"
+                    aria-multiline="true"
+                    aria-label="Conteúdo da nota (modo normal)"
+                    data-placeholder="Escreva aqui"
+                    spellcheck="true"
+                  ></div>
+
+                  <!-- Mode 2: Real-Time Obsidian-like Live Preview Editor (Symbols only on active cursor line) -->
+                  <div
+                    id="live-editor"
+                    class="live-editor"
+                    role="region"
+                    aria-label="Conteúdo da nota (visualização em tempo real)"
+                    spellcheck="true"
+                    hidden
+                  ></div>
+
+                  <!-- Mode 3: Raw Markdown (.md) Code & Preview -->
+                  <label for="editor-body" class="sr-only">Conteúdo da nota em Markdown</label>
+                  <textarea
+                    id="editor-body"
+                    name="note-body"
+                    class="editor-body"
+                    placeholder="Escreva em Markdown (.md)…"
+                    autocomplete="off"
+                    spellcheck="true"
+                    hidden
+                  ></textarea>
+
+                  <article id="markdown-preview" class="markdown-preview" hidden aria-label="Pré-visualização da nota"></article>
+
+                  <!-- Native In-Note Vector Drawing Canvas Layer -->
+                  <canvas id="note-ink-canvas" class="note-ink-canvas" aria-label="Camada de desenho na nota"></canvas>
+                </div>
+
+                <!-- Organized Attachments & Media Tray for the Active Note -->
+                <section id="note-attachments-section" class="note-attachments-section" hidden aria-label="Anexos e mídia da nota">
+                  <div class="note-attachments-head">
+                    <div class="note-attachments-head-left">
+                      <span data-icon="paperclip"></span>
+                      <span class="note-attachments-title">Anexos e mídia</span>
+                      <span id="note-attachments-count" class="count-badge">0</span>
+                    </div>
+                    <button type="button" id="btn-attachments-add" class="btn-text-link">+ Anexar arquivo</button>
+                  </div>
+                  <div id="note-attachments-grid" class="note-attachments-grid"></div>
+                </section>
+              </div>
+            </div>
+
+            <!-- Drag & Drop Overlay for Images, PDFs, Documents & Audio -->
+            <div id="editor-drop-overlay" class="editor-drop-overlay" hidden aria-hidden="true">
+              <div class="editor-drop-card">
+                <span class="editor-drop-icon" data-icon="upload"></span>
+                <strong>Solte para anexar à nota</strong>
+                <span>Imagens (WebP otimizado · máx. 5 MB), PDF/Docs (máx. 15 MB) ou Áudio (máx. 10 MB)</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Transparent Bottom Status Info (Save location + Folder + Cloud Sync in bottom-left; Metrics in bottom-right) -->
+          <footer id="workspace-footer" class="workspace-footer" aria-live="polite">
+            <div class="status-leading">
+              <span id="save-status" class="status-item">Salvo localmente</span>
+              <span class="status-dot-sep" aria-hidden="true"></span>
+              <div id="doc-path-control" class="doc-path-control footer-path-control" aria-label="Pasta onde a nota foi salva"></div>
+              <button
+                type="button"
+                id="btn-sync-status"
+                class="sync-status-pill"
+                title="Status de sincronização — clique para sincronizar ou configurar conta"
+              ></button>
+            </div>
+            <span class="status-metrics">
+              <span id="metric-words">0 palavras</span>
+              <span class="status-dot-sep" aria-hidden="true"></span>
+              <span id="metric-chars">0 caracteres</span>
+            </span>
+          </footer>
+        </main>
+
+        <!-- COMPANION RIGHT INSPECTOR PANE: Outline, File Tree & Page Style -->
+        <aside id="doc-outline-panel" class="doc-outline-panel" aria-label="Seções, arquivos e estilo da página">
+          <div class="outline-inner">
+            <!-- TAB 1: Outline & Note Details -->
+            <div id="inspector-pane-outline" class="inspector-pane">
+              <div class="outline-block">
+                <div class="outline-head">
+                  <div class="outline-head-left">
+                    <span class="outline-title">Sumário</span>
+                    <span id="outline-count" class="count-badge">0</span>
+                  </div>
+                </div>
+                <div class="outline-search-wrap" id="outline-search-wrap" hidden>
+                  <label for="outline-search" class="sr-only">Filtrar seções</label>
+                  <input
+                    type="search"
+                    id="outline-search"
+                    class="outline-search-input"
+                    placeholder="Filtrar"
+                    autocomplete="off"
+                    spellcheck="false"
+                  >
+                </div>
+                <nav id="outline-list" class="outline-list" aria-label="Sumário de títulos"></nav>
+              </div>
+
+              <div class="outline-block outline-details">
+                <div class="outline-head">
+                  <span class="outline-title">Detalhes</span>
+                  <button
+                    type="button"
+                    id="btn-outline-properties"
+                    class="icon-btn outline-collapse-btn"
+                    aria-label="Ver todas as propriedades da nota"
+                    title="Propriedades completas e caminho no disco"
+                  ></button>
+                </div>
+                <dl class="details-grid">
+                  <div class="details-row">
+                    <dt>Atualizada</dt>
+                    <dd id="note-timestamp" class="truncate">—</dd>
+                  </div>
+                  <div class="details-row">
+                    <dt>Criada</dt>
+                    <dd id="detail-created">—</dd>
+                  </div>
+                  <div class="details-row">
+                    <dt>Pasta</dt>
+                    <dd id="detail-folder" class="truncate">Raiz</dd>
+                  </div>
+                  <div class="details-row">
+                    <dt>Leitura</dt>
+                    <dd id="detail-reading">1 min</dd>
+                  </div>
+                  <div class="details-row">
+                    <dt>Linhas</dt>
+                    <dd id="detail-lines">1</dd>
+                  </div>
+                  <div class="details-row" id="detail-tasks-row" hidden>
+                    <dt>Tarefas</dt>
+                    <dd id="detail-tasks">0/0</dd>
+                  </div>
+                </dl>
+                <div id="detail-tasks-bar" class="tasks-progress" hidden>
+                  <div id="detail-tasks-fill" class="tasks-progress-fill"></div>
+                </div>
+                <div class="outline-quick-actions">
+                  <button type="button" id="btn-detail-note-icon" class="outline-action-btn" title="Adicionar ou alterar ícone/emoji da nota">
+                    <span data-icon="sparkles"></span>
+                    <span>Ícone / Emoji</span>
+                  </button>
+                  <button type="button" id="btn-detail-attach-media" class="outline-action-btn" title="Anexar imagem, PDF, documento ou áudio">
+                    <span data-icon="paperclip"></span>
+                    <span>Anexar mídia</span>
+                  </button>
+                  <button type="button" id="btn-detail-export-pdf" class="outline-action-btn" title="Exportar nota como PDF">
+                    <span data-icon="file-down"></span>
+                    <span>Exportar PDF</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- TAB 2: Calendar (Daily Notes linked to dates) -->
+            <div id="inspector-pane-calendar" class="inspector-pane calendar-pane" hidden>
+              <div class="cal-scope-seg" role="group" aria-label="Visão da agenda">
+                <button type="button" class="cal-scope-btn is-active" data-cal-scope="month" aria-pressed="true">Mês</button>
+                <button type="button" class="cal-scope-btn" data-cal-scope="all" aria-pressed="false">Todas</button>
+              </div>
+              <div id="cal-month-view" class="cal-view">
+              <div class="cal-widget-head">
+                <button type="button" id="btn-cal-prev-month" class="icon-btn cal-nav-btn" aria-label="Mês anterior" title="Mês anterior">
+                  <span data-icon="chevron-left"></span>
+                </button>
+                <button type="button" id="btn-cal-month-label" class="cal-month-label" title="Ir para o mês atual"></button>
+                <button type="button" id="btn-cal-next-month" class="icon-btn cal-nav-btn" aria-label="Próximo mês" title="Próximo mês">
+                  <span data-icon="chevron-right"></span>
+                </button>
+              </div>
+              <div class="cal-weekdays" aria-hidden="true">
+                <span>D</span><span>S</span><span>T</span><span>Q</span><span>Q</span><span>S</span><span>S</span>
+              </div>
+              <div id="right-calendar-grid" class="cal-grid" role="grid" aria-label="Calendário de notas"></div>
+
+              <div class="cal-selected-section">
+                <div class="cal-selected-head">
+                  <span id="cal-selected-day-title" class="outline-title">Hoje</span>
+                  <button type="button" id="btn-cal-today-jump" class="btn-text-link">Hoje</button>
+                </div>
+                <div id="cal-selected-day-notes" class="cal-day-notes-list"></div>
+                <button type="button" id="btn-cal-create-day-note" class="outline-action-btn cal-create-btn">
+                  <span data-icon="plus"></span>
+                  <span id="btn-cal-create-day-label">Criar nota para este dia</span>
+                </button>
+              </div>
+
+              </div>
+              <div id="cal-all-view" class="cal-view" hidden></div>
+            </div>
+
+            <!-- TAB 3: File Tree (Root with Folders & Notes) -->
+            <div id="inspector-pane-files" class="inspector-pane file-tree-pane" hidden>
+              <div class="outline-head">
+                <div class="outline-head-left">
+                  <span class="outline-title">Raiz</span>
+                  <span id="tree-root-count" class="count-badge">0</span>
+                </div>
+                <div class="file-tree-head-actions">
+                  <button type="button" id="btn-tree-new-folder" class="icon-btn" title="Nova pasta na raiz" aria-label="Nova pasta na raiz">
+                    <span data-icon="folder-plus"></span>
+                  </button>
+                  <button type="button" id="btn-tree-new-note" class="icon-btn" title="Nova nota na raiz" aria-label="Nova nota na raiz">
+                    <span data-icon="plus"></span>
+                  </button>
+                </div>
+              </div>
+              <div id="right-file-tree" class="file-tree-root" role="tree" aria-label="Árvore de pastas e notas"></div>
+            </div>
+
+            <!-- TAB 3: Unslop Minimal Page Style Inspector -->
+            <div id="inspector-pane-style" class="inspector-pane craft-style-pane" hidden>
+              <div class="outline-head">
+                <div class="outline-head-left">
+                  <span class="outline-title">Estilo</span>
+                </div>
+              </div>
+              <!-- Group 1: Appearance & Typography (Open by default) -->
+              <details class="inspector-accordion" open>
+                <summary class="inspector-acc-summary">
+                  <span>Aparência e tipografia</span>
+                  <span class="inspector-acc-chevron" data-icon="chevron-right"></span>
+                </summary>
+                <div class="inspector-acc-body">
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Estilo da página</span>
+                    <div id="craft-preset-grid" class="craft-preset-grid"></div>
+                  </div>
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Fonte</span>
+                    <div id="craft-font-grid" class="craft-font-grid">
+                      <button type="button" class="craft-font-card is-active" data-page-font="sans">
+                        <span class="craft-font-aa" style="font-family:var(--font-sans)">Aa</span>
+                        <span class="craft-font-name">Sans</span>
+                      </button>
+                      <button type="button" class="craft-font-card" data-page-font="serif">
+                        <span class="craft-font-aa" style="font-family:var(--font-serif)">Aa</span>
+                        <span class="craft-font-name">Serifa</span>
+                      </button>
+                      <button type="button" class="craft-font-card" data-page-font="rounded">
+                        <span class="craft-font-aa" style="font-family:var(--font-rounded)">Aa</span>
+                        <span class="craft-font-name">Arred.</span>
+                      </button>
+                      <button type="button" class="craft-font-card" data-page-font="mono">
+                        <span class="craft-font-aa" style="font-family:var(--font-mono)">Aa</span>
+                        <span class="craft-font-name">Mono</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Group 2: Colors & Cover (Progressive disclosure) -->
+              <details class="inspector-accordion">
+                <summary class="inspector-acc-summary">
+                  <span>Cores e capa</span>
+                  <span class="inspector-acc-chevron" data-icon="chevron-right"></span>
+                </summary>
+                <div class="inspector-acc-body">
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Texto da página</span>
+                    <div id="craft-page-text-colors" class="craft-swatch-row">
+                      <button type="button" class="craft-color-dot is-default is-active" data-page-text-color="" title="Cor padrão do tema" aria-label="Cor padrão"></button>
+                      <button type="button" class="craft-color-dot" data-page-text-color="#3F3F46" style="--dot:#3F3F46" title="Grafite" aria-label="Grafite"></button>
+                      <button type="button" class="craft-color-dot" data-page-text-color="#5C4033" style="--dot:#5C4033" title="Sépia" aria-label="Sépia"></button>
+                      <button type="button" class="craft-color-dot" data-page-text-color="#1E3A8A" style="--dot:#1E3A8A" title="Azul marinho" aria-label="Azul marinho"></button>
+                      <button type="button" class="craft-color-dot" data-page-text-color="#14532D" style="--dot:#14532D" title="Verde musgo" aria-label="Verde musgo"></button>
+                      <button type="button" class="craft-color-dot" data-page-text-color="#7F1D1D" style="--dot:#7F1D1D" title="Vinho" aria-label="Vinho"></button>
+                      <button type="button" class="craft-color-dot" data-page-text-color="#4C1D95" style="--dot:#4C1D95" title="Índigo" aria-label="Índigo"></button>
+                      <label class="craft-color-dot is-custom" title="Cor personalizada do texto da página">
+                        <span aria-hidden="true">+</span>
+                        <input type="color" id="page-text-custom-color" value="#2563EB" aria-label="Cor personalizada do texto da página">
+                      </label>
+                    </div>
+                  </div>
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Trecho selecionado</span>
+                    <div id="craft-inline-text-colors" class="craft-inline-row">
+                      <button type="button" class="tc-swatch is-reset" data-inline-color="" title="Remover cor">A</button>
+                      <button type="button" class="tc-swatch" data-inline-color="#DC2626" style="--tc:#DC2626" title="Vermelho">A</button>
+                      <button type="button" class="tc-swatch" data-inline-color="#EA580C" style="--tc:#EA580C" title="Laranja">A</button>
+                      <button type="button" class="tc-swatch" data-inline-color="#059669" style="--tc:#059669" title="Verde">A</button>
+                      <button type="button" class="tc-swatch" data-inline-color="#2563EB" style="--tc:#2563EB" title="Azul">A</button>
+                      <button type="button" class="tc-swatch" data-inline-color="#7C3AED" style="--tc:#7C3AED" title="Roxo">A</button>
+                      <button type="button" class="tc-swatch" data-inline-color="#DB2777" style="--tc:#DB2777" title="Rosa">A</button>
+                      <label class="tc-swatch tc-swatch-custom" title="Cor personalizada do trecho">
+                        <span aria-hidden="true">+</span>
+                        <input type="color" id="craft-inline-custom-color" value="#2563EB" aria-label="Cor personalizada do trecho">
+                      </label>
+                    </div>
+                  </div>
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Capa</span>
+                    <div id="craft-cover-grid" class="craft-cover-grid"></div>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Group 3: Paper (Craft-style background tiles + real texture previews) -->
+              <details class="inspector-accordion" open>
+                <summary class="inspector-acc-summary">
+                  <span>Papel e textura</span>
+                  <span class="inspector-acc-chevron" data-icon="chevron-right"></span>
+                </summary>
+                <div class="inspector-acc-body">
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Fundo da página</span>
+                    <div id="craft-surface-swatches" class="craft-tile-row" role="group" aria-label="Cor do papel"></div>
+                  </div>
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Textura</span>
+                    <div id="craft-paper-seg" class="craft-tex-grid" role="group" aria-label="Textura do papel"></div>
+                    <div class="craft-range-row" id="craft-paper-intensity-row">
+                      <label for="craft-paper-intensity" class="craft-sub-label">Intensidade</label>
+                      <input type="range" id="craft-paper-intensity" min="0" max="100" step="2" value="34">
+                      <span id="val-craft-paper-intensity" class="craft-range-value">34%</span>
+                    </div>
+                  </div>
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Margens laterais</span>
+                    <div id="craft-backdrop-swatches" class="craft-tile-row" role="group" aria-label="Cor das margens laterais"></div>
+                    <div id="craft-backdrop-tex-seg" class="craft-tex-grid is-compact" role="group" aria-label="Textura das margens laterais"></div>
+                  </div>
+                </div>
+              </details>
+
+              <!-- Group 4: Layout -->
+              <details class="inspector-accordion" open>
+                <summary class="inspector-acc-summary">
+                  <span>Layout</span>
+                  <span class="inspector-acc-chevron" data-icon="chevron-right"></span>
+                </summary>
+                <div class="inspector-acc-body">
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Largura</span>
+                    <div class="craft-pill-seg" id="craft-width-seg" role="group" aria-label="Largura da nota">
+                      <button type="button" class="craft-seg-btn" data-page-width="narrow">Compacta</button>
+                      <button type="button" class="craft-seg-btn is-active" data-page-width="balanced">Padrão</button>
+                      <button type="button" class="craft-seg-btn" data-page-width="full">Ampla</button>
+                    </div>
+                  </div>
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Tamanho do texto</span>
+                    <div class="craft-pill-seg" id="craft-scale-seg" role="group" aria-label="Tamanho do texto da nota">
+                      <button type="button" class="craft-seg-btn" data-page-scale="sm"><span class="craft-scale-aa is-sm">Aa</span></button>
+                      <button type="button" class="craft-seg-btn is-active" data-page-scale="md"><span class="craft-scale-aa">Aa</span></button>
+                      <button type="button" class="craft-seg-btn" data-page-scale="lg"><span class="craft-scale-aa is-lg">Aa</span></button>
+                    </div>
+                  </div>
+                  <div class="craft-section">
+                    <span class="craft-sub-label">Espaçamento entre linhas</span>
+                    <div class="craft-pill-seg" id="craft-spacing-seg" role="group" aria-label="Espaçamento entre linhas">
+                      <button type="button" class="craft-seg-btn" data-page-spacing="compact">Compacto</button>
+                      <button type="button" class="craft-seg-btn is-active" data-page-spacing="normal">Padrão</button>
+                      <button type="button" class="craft-seg-btn" data-page-spacing="airy">Arejado</button>
+                    </div>
+                  </div>
+                </div>
+              </details>
+
+              <button type="button" id="btn-reset-page-style" class="craft-reset-btn">
+                <span data-icon="rotate-ccw"></span>
+                <span>Restaurar padrão</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- SETTINGS LIVE-PREVIEW MODAL (Floats inside main content area, leaving topbar, footer & sidebar visible) -->
+        <div class="settings-surface" id="settings-view" role="dialog" aria-modal="true" hidden tabindex="-1" aria-label="Configurações">
+          <div class="settings-modal-dialog">
+            <aside class="settings-modal-rail" aria-label="Navegação das configurações">
+              <div class="settings-modal-rail-head">
+                <span class="settings-modal-title">Configurações</span>
+              </div>
+              <div class="search-field">
+                <span class="search-icon" data-icon="search"></span>
+                <label for="settings-search-input" class="sr-only">Buscar configurações</label>
+                <input
+                  type="search"
+                  id="settings-search-input"
+                  name="settings-search"
+                  class="search-input"
+                  placeholder="Buscar"
+                  autocomplete="off"
+                  spellcheck="false"
+                >
+                <button
+                  type="button"
+                  id="btn-clear-settings-search"
+                  class="search-clear"
+                  aria-label="Limpar busca"
+                  hidden
+                ></button>
+              </div>
+              <nav class="settings-cat-list" id="settings-cat-list" aria-label="Categorias de configurações">
+                <button type="button" class="settings-cat-btn is-active" data-settings-cat="sec-customization">
+                  <span class="settings-cat-icon" data-icon="palette"></span>
+                  <span class="settings-cat-name">Aparência</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-customization" hidden>0</span>
+                </button>
+                <button type="button" class="settings-cat-btn" data-settings-cat="sec-layout">
+                  <span class="settings-cat-icon" data-icon="layout-panel-top"></span>
+                  <span class="settings-cat-name">Layout</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-layout" hidden>0</span>
+                </button>
+                <button type="button" class="settings-cat-btn" data-settings-cat="sec-typography">
+                  <span class="settings-cat-icon" data-icon="type"></span>
+                  <span class="settings-cat-name">Editor</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-typography" hidden>0</span>
+                </button>
+                <button type="button" class="settings-cat-btn" data-settings-cat="sec-notes">
+                  <span class="settings-cat-icon" data-icon="list"></span>
+                  <span class="settings-cat-name">Notas</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-notes" hidden>0</span>
+                </button>
+                <button type="button" class="settings-cat-btn" data-settings-cat="sec-hotkey">
+                  <span class="settings-cat-icon" data-icon="command"></span>
+                  <span class="settings-cat-name">Atalhos</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-hotkey" hidden>0</span>
+                </button>
+                <button type="button" class="settings-cat-btn" data-settings-cat="sec-window">
+                  <span class="settings-cat-icon" data-icon="app-window"></span>
+                  <span class="settings-cat-name">Janela e sistema</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-window" hidden>0</span>
+                </button>
+                <button type="button" class="settings-cat-btn" data-settings-cat="sec-storage">
+                  <span class="settings-cat-icon" data-icon="folder"></span>
+                  <span class="settings-cat-name">Armazenamento</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-storage" hidden>0</span>
+                </button>
+                <button type="button" class="settings-cat-btn" data-settings-cat="sec-account">
+                  <span class="settings-cat-icon" data-icon="cloud"></span>
+                  <span class="settings-cat-name">Conta</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-account" hidden>0</span>
+                </button>
+                <button type="button" class="settings-cat-btn" data-settings-cat="sec-ai-mcp">
+                  <span class="settings-cat-icon" data-icon="sparkles"></span>
+                  <span class="settings-cat-name">IA e MCP</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-ai-mcp" hidden>0</span>
+                </button>
+                <button type="button" class="settings-cat-btn" data-settings-cat="sec-security">
+                  <span class="settings-cat-icon" data-icon="shield-check"></span>
+                  <span class="settings-cat-name">Privacidade</span>
+                  <span class="cat-match-badge" data-cat-badge="sec-security" hidden>0</span>
+                </button>
+              </nav>
+            </aside>
+            <div class="settings-modal-main">
+              <button
+                type="button"
+                id="btn-close-settings-modal"
+                class="icon-btn settings-modal-close"
+                aria-label="Fechar configurações"
+                title="Fechar (Esc)"
+              >
+                <span data-icon="x"></span>
+              </button>
+              <div class="settings-scroll" id="settings-scroll">
+            <div class="settings-measure">
+              <div id="settings-search-banner" class="settings-search-banner" hidden>
+                <span id="settings-search-summary"></span>
+                <button type="button" id="btn-reset-settings-search" class="btn btn-ghost">Limpar busca</button>
+              </div>
+
+              <div id="settings-search-empty" class="settings-search-empty" hidden>
+                <p>Nenhuma opção encontrada para essa busca</p>
+                <button type="button" id="btn-empty-settings-search" class="btn btn-secondary">Limpar busca</button>
+              </div>
+
+              <section class="settings-section" id="sec-customization" aria-labelledby="sec-customization-title">
+                <div class="settings-section-head">
+                  <h2 id="sec-customization-title" class="settings-section-title">Aparência</h2>
+                  <p class="settings-section-lead">Tema, cores, textura e conforto visual</p>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Tema e cores</h3>
+                  <div class="settings-row" data-search-terms="tema modo aparencia sistema claro escuro dark light">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Aparência</span>
+                      <span class="settings-desc">Segue o Windows ou fixa o modo claro ou escuro</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Aparência">
+                      <button type="button" class="seg-btn" data-theme-choice="system" role="radio" aria-checked="false">
+                        <span data-icon="monitor"></span>
+                        <span>Sistema</span>
+                      </button>
+                      <button type="button" class="seg-btn" data-theme-choice="light" role="radio" aria-checked="false">
+                        <span data-icon="sun"></span>
+                        <span>Claro</span>
+                      </button>
+                      <button type="button" class="seg-btn" data-theme-choice="dark" role="radio" aria-checked="false">
+                        <span data-icon="moon"></span>
+                        <span>Escuro</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row settings-row-block" data-search-terms="temas predefinidos personalizados criar salvar neutro papel quente ardosia oliva contraste">
+                    <div class="settings-block-head">
+                      <div class="settings-row-info">
+                        <span class="settings-label">Temas</span>
+                        <span class="settings-desc">Paletas prontas ou combinações criadas por você</span>
+                      </div>
+                      <button type="button" id="btn-create-theme" class="btn btn-secondary">
+                        <span data-icon="plus"></span>
+                        <span>Salvar tema atual</span>
+                      </button>
+                    </div>
+
+                    <div id="theme-gallery" class="theme-gallery" role="radiogroup" aria-label="Galeria de temas"></div>
+                  </div>
+
+                  <div class="settings-row settings-row-block" data-search-terms="editor cores fundo palco cards sub-cards texto destaque claro escuro ambos customizar">
+                    <div class="settings-block-head">
+                      <div class="settings-row-info">
+                        <span class="settings-label">Cores</span>
+                        <span class="settings-desc">Ajuste o tema claro, o escuro ou ambos ao mesmo tempo</span>
+                      </div>
+                      <div class="segmented" role="radiogroup" aria-label="Escopo de edição de cores">
+                        <button type="button" class="seg-btn" data-color-scope="light" role="radio" aria-checked="false">Claro</button>
+                        <button type="button" class="seg-btn" data-color-scope="dark" role="radio" aria-checked="false">Escuro</button>
+                        <button type="button" class="seg-btn is-active" data-color-scope="both" role="radio" aria-checked="true">Ambos</button>
+                      </div>
+                    </div>
+
+                    <div id="color-editor-grid" class="color-editor-grid"></div>
+
+                    <div class="color-editor-actions">
+                      <button type="button" id="btn-reset-colors" class="btn btn-ghost">Restaurar cores</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Textura</h3>
+                  <div class="settings-row settings-row-stack" data-search-terms="textura sistema grao granulado suave pesado fosco frosted vidro transparencia blur desfoque intensidade">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Textura do sistema</span>
+                      <span class="settings-desc">Granulado em toda a interface, ou fosco escovado com a janela translúcida e desfoque do que está atrás</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Textura do sistema">
+                      <button type="button" class="seg-btn is-active" data-sys-texture="none" role="radio" aria-checked="true">Nenhuma</button>
+                      <button type="button" class="seg-btn" data-sys-texture="grain-soft" role="radio" aria-checked="false">Granulado suave</button>
+                      <button type="button" class="seg-btn" data-sys-texture="grain-heavy" role="radio" aria-checked="false">Granulado pesado</button>
+                      <button type="button" class="seg-btn" data-sys-texture="frosted" role="radio" aria-checked="false">Fosco</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="intensidade textura sistema opacidade transparencia">
+                    <div class="settings-row-info">
+                      <label for="cfg-sys-texture-intensity" class="settings-label">Intensidade da textura</label>
+                      <span class="settings-desc">Quanto a textura aparece sobre a interface</span>
+                    </div>
+                    <div class="range-control">
+                      <input type="range" id="cfg-sys-texture-intensity" min="0" max="100" step="2" value="28">
+                      <span id="val-sys-texture-intensity" class="range-value">28%</span>
+                    </div>
+                  </div>
+
+                  <div class="settings-row is-gated" id="row-sys-transparency" data-search-terms="transparencia fosco vidro translucido frosted">
+                    <div class="settings-row-info">
+                      <label for="cfg-sys-transparency" class="settings-label">Transparência</label>
+                      <span class="settings-desc">Quanto o fundo atravessa a janela e os cartões no Fosco; o desfoque é padrão</span>
+                    </div>
+                    <div class="range-control">
+                      <input type="range" id="cfg-sys-transparency" min="0" max="90" step="2" value="50">
+                      <span id="val-sys-transparency" class="range-value">50%</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Conforto</h3>
+                  <div class="settings-row" data-search-terms="tamanho interface escala compacta padrao confortavel">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Densidade da interface</span>
+                      <span class="settings-desc">Escala de menus, listas e configurações</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Densidade da interface">
+                      <button type="button" class="seg-btn" data-uiscale-choice="13" role="radio" aria-checked="false">Compacta</button>
+                      <button type="button" class="seg-btn" data-uiscale-choice="14" role="radio" aria-checked="false">Padrão</button>
+                      <button type="button" class="seg-btn" data-uiscale-choice="15" role="radio" aria-checked="false">Confortável</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="reduzir movimento animacoes acessibilidade">
+                    <div class="settings-row-info">
+                      <label for="cfg-reduce-motion" class="settings-label">Reduzir movimento</label>
+                      <span class="settings-desc">Desativa transições espaciais da interface</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-reduce-motion">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" id="sec-layout" aria-labelledby="sec-layout-title" hidden>
+                <div class="settings-section-head">
+                  <h2 id="sec-layout-title" class="settings-section-title">Layout</h2>
+                  <p class="settings-section-lead">Onde ficam a navegação, os painéis e a barra de ferramentas</p>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Navegação e painéis</h3>
+                  <div class="settings-row settings-row-stack" data-search-terms="navegacao layout abas topo tabs barra lateral sidebar navegador tabelas">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Navegação das notas</span>
+                      <span class="settings-desc">Ative “Abas no topo” para abrir cada nota como uma aba na barra superior ao lado do título</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Estilo de navegação das notas">
+                      <button type="button" class="seg-btn" data-nav-layout="sidebar" role="radio" aria-checked="false">Barra lateral</button>
+                      <button type="button" class="seg-btn" data-nav-layout="tabs" role="radio" aria-checked="false">Abas no topo</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="largura barra lateral sidebar redimensionar px">
+                    <div class="settings-row-info">
+                      <label for="cfg-sidebar-width" class="settings-label">Largura da barra lateral</label>
+                      <span class="settings-desc">Você também pode arrastar a borda direita da barra lateral</span>
+                    </div>
+                    <div class="range-control">
+                      <input type="range" id="cfg-sidebar-width" min="200" max="380" step="4">
+                      <span id="val-sidebar-width" class="range-value">256&nbsp;px</span>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="icones barra lateral personalizar adicionar remover botoes sidebar">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Ícones das barras laterais</span>
+                      <span class="settings-desc">Escolha o que aparece nas barras da esquerda e da direita (ou clique com o botão direito sobre os ícones)</span>
+                    </div>
+                    <button type="button" id="btn-cfg-sidebar-icons" class="btn btn-secondary">Personalizar</button>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="painel lateral secoes sumario detalhes outline direita minimizar">
+                    <div class="settings-row-info">
+                      <label for="cfg-show-outline" class="settings-label">Painel direito de seções e detalhes</label>
+                      <span class="settings-desc">Sumário clicável, detalhes e botão rápido para minimizar (Ctrl+Shift+O)</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-show-outline">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Barra de ferramentas</h3>
+                  <div class="settings-row settings-row-block" data-search-terms="layout barra acoes rapidas retratil dock inferior rail lateral faixa superior contextual ferramentas">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Barra de ações rápidas</span>
+                      <span class="settings-desc">Formato da barra retrátil de formatação no editor</span>
+                    </div>
+                    <div id="layout-gallery" class="layout-gallery" role="radiogroup" aria-label="Layout das ações rápidas"></div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="manter acoes rapidas expandidas retratil barra formatacao">
+                    <div class="settings-row-info">
+                      <label for="cfg-show-tools" class="settings-label">Manter barra expandida</label>
+                      <span class="settings-desc">Recolhida por padrão; alterne com Ctrl+Shift+F</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-show-tools">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" id="sec-typography" aria-labelledby="sec-typography-title" hidden>
+                <div class="settings-section-head">
+                  <h2 id="sec-typography-title" class="settings-section-title">Editor</h2>
+                  <p class="settings-section-lead">Escrita, fontes, blocos de código, navegação e ortografia</p>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Escrita e fonte</h3>
+                  <div class="settings-row settings-row-stack" data-search-terms="modo escrita editor normal tempo real markdown md simbolos">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Modo de escrita padrão</span>
+                      <span class="settings-desc">Normal (sem símbolos), Tempo real ou Markdown (.md)</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Modo de escrita padrão">
+                      <button type="button" class="seg-btn" data-default-editor-mode="rich" role="radio" aria-checked="true">Normal</button>
+                      <button type="button" class="seg-btn" data-default-editor-mode="live" role="radio" aria-checked="false">Tempo real</button>
+                      <button type="button" class="seg-btn" data-default-editor-mode="markdown" role="radio" aria-checked="false">Markdown (.md)</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row settings-row-stack" data-search-terms="tipo fonte tipografia sans serif mono monoespacada leve">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Fonte do editor</span>
+                      <span class="settings-desc">Família tipográfica do corpo do texto</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Fonte do editor">
+                      <button type="button" class="seg-btn" data-font-choice="sans" role="radio" aria-checked="false">Sans</button>
+                      <button type="button" class="seg-btn" data-font-choice="serif" role="radio" aria-checked="false">Serif</button>
+                      <button type="button" class="seg-btn" data-font-choice="mono" role="radio" aria-checked="false">Mono</button>
+                      <button type="button" class="seg-btn" data-font-choice="humanist" role="radio" aria-checked="false">Leve</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="tamanho fonte texto editor px">
+                    <div class="settings-row-info">
+                      <label for="cfg-font-size" class="settings-label">Tamanho do texto</label>
+                      <span class="settings-desc">Corpo do texto no editor</span>
+                    </div>
+                    <div class="range-control">
+                      <input type="range" id="cfg-font-size" min="12" max="24" step="1">
+                      <span id="val-font-size" class="range-value">15&nbsp;px</span>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="altura linha espacamento vertical line height">
+                    <div class="settings-row-info">
+                      <label for="cfg-line-height" class="settings-label">Altura de linha</label>
+                      <span class="settings-desc">Espaçamento vertical entre linhas</span>
+                    </div>
+                    <div class="range-control">
+                      <input type="range" id="cfg-line-height" min="1.45" max="2.0" step="0.05">
+                      <span id="val-line-height" class="range-value">1,70</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="settings-group" id="spellcheck-settings-group">
+                  <h3 class="settings-subhead">Ortografia</h3>
+                  <div class="settings-row" data-search-terms="corretor ortografico ortografia windows palavras gramatica">
+                    <div class="settings-row-info">
+                      <label for="cfg-spellcheck-enabled" class="settings-label">Corretor ortográfico (Windows)</label>
+                      <span class="settings-desc">Sugestões rápidas ao clicar 1 ou 2 vezes na palavra incorreta e correção no botão direito</span>
+                    </div>
+                    <label class="switch">
+                      <input type="checkbox" id="cfg-spellcheck-enabled" checked>
+                      <span class="switch-track"></span>
+                    </label>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="idioma corretor ortografico portugues ingles espanhol">
+                    <div class="settings-row-info">
+                      <label for="cfg-spellcheck-lang" class="settings-label">Idioma do corretor</label>
+                      <span class="settings-desc">Usa o dicionário nativo leve do Windows</span>
+                    </div>
+                    <select id="cfg-spellcheck-lang" class="select-input">
+                      <option value="pt-BR">Português (Brasil)</option>
+                      <option value="pt-PT">Português (Portugal)</option>
+                      <option value="en-US">English (US)</option>
+                      <option value="es-ES">Español</option>
+                    </select>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="corrigir ortografia automatica nota atual revisao">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Correção automática na nota atual</span>
+                      <span class="settings-desc">Corrige automaticamente erros de ortografia na nota aberta preservando a formatação</span>
+                    </div>
+                    <button type="button" id="btn-spellcheck-active-note" class="btn btn-primary">
+                      Corrigir nota atual
+                    </button>
+                  </div>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Blocos de código e navegação</h3>
+                  <div class="settings-row" data-search-terms="bloco codigo linguagem syntax highlight cores mostrar ocultar cabecalho">
+                    <div class="settings-row-info">
+                      <label for="cfg-show-code-language" class="settings-label">Mostrar linguagem nos blocos de código</label>
+                      <span class="settings-desc">Exibe a barra superior com seletor de linguagem e botão copiar nos blocos de código coloridos</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-show-code-language" checked>
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+
+                  <div class="settings-row settings-row-stack" data-search-terms="vim neovim vscode comandos navegacao teclado paleta hjkl atalhos abas">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Estilo de navegação e comandos</span>
+                      <span class="settings-desc" id="nav-keymap-desc">VS Code: Paleta (Ctrl+P / Ctrl+Shift+P), abas (Ctrl+Tab, Ctrl+W, Ctrl+Shift+T, Shift+Clique). Vim: adiciona modo modal (hjkl, gg/G, dd, yy, /, :)</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Estilo de navegação e comandos">
+                      <button type="button" class="seg-btn is-active" data-nav-keymap="vscode" role="radio" aria-checked="true">VS Code</button>
+                      <button type="button" class="seg-btn" data-nav-keymap="vim" role="radio" aria-checked="false">Vim</button>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" id="sec-notes" aria-labelledby="sec-notes-title" hidden>
+                <div class="settings-section-head">
+                  <h2 id="sec-notes-title" class="settings-section-title">Notas</h2>
+                  <p class="settings-section-lead">Tamanho padrão, papel, lista lateral e organização das notas</p>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Tamanho e papel padrão</h3>
+                  <div class="settings-row settings-row-stack" data-search-terms="largura tamanho nota pagina espaco lateral compactado padrao estendido">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Tamanho padrão da nota</span>
+                      <span class="settings-desc">Altera apenas a largura da nota (Compactado, Padrão ou Estendido)</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Tamanho padrão da nota">
+                      <button type="button" class="seg-btn" data-width-mode="focused" role="radio" aria-checked="false">Compactado</button>
+                      <button type="button" class="seg-btn" data-width-mode="wide" role="radio" aria-checked="false">Padrão</button>
+                      <button type="button" class="seg-btn" data-width-mode="full" role="radio" aria-checked="false">Estendido</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="largura leitura caracteres ch medida coluna">
+                    <div class="settings-row-info">
+                      <label for="cfg-line-width" class="settings-label">Largura personalizada</label>
+                      <span class="settings-desc">Limite em caracteres nos modos Compactado e Padrão</span>
+                    </div>
+                    <div class="range-control">
+                      <input type="range" id="cfg-line-width" min="56" max="128" step="2">
+                      <span id="val-line-width" class="range-value">98&nbsp;ch</span>
+                    </div>
+                  </div>
+
+                  <div class="settings-row settings-row-stack" data-search-terms="papel padrao notas cor textura espaco lateral sobrepor">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Papel padrão das notas</span>
+                      <span class="settings-desc">Cor, textura do papel e fundo lateral aplicados às notas (personalizável em cada nota)</span>
+                    </div>
+                    <div class="paper-defaults-grid">
+                      <label class="paper-default-col">
+                        <span class="craft-sub-label">Cor do papel</span>
+                        <select id="cfg-default-paper-color" class="select-input">
+                          <option value="">Padrão do tema</option>
+                          <option value="cream">Creme editorial</option>
+                          <option value="sand">Areia quente</option>
+                          <option value="mist">Névoa azul</option>
+                          <option value="sage">Sálvia suave</option>
+                          <option value="lavender">Lavanda</option>
+                          <option value="rose">Rosé</option>
+                        </select>
+                      </label>
+                      <label class="paper-default-col">
+                        <span class="craft-sub-label">Textura do papel</span>
+                        <select id="cfg-default-paper-texture" class="select-input">
+                          <option value="none">Limpo</option>
+                          <option value="paper">Papel</option>
+                          <option value="crumpled">Papel amassado</option>
+                          <option value="grain">Granulado</option>
+                          <option value="linen">Linho</option>
+                          <option value="dots">Pontilhado</option>
+                          <option value="grid">Grade</option>
+                        </select>
+                      </label>
+                      <label class="paper-default-col">
+                        <span class="craft-sub-label">Fundo lateral</span>
+                        <select id="cfg-default-backdrop-color" class="select-input">
+                          <option value="">Sem sobreposição</option>
+                          <option value="stone">Pedra quente</option>
+                          <option value="slate">Ardósia</option>
+                          <option value="sage">Sálvia</option>
+                          <option value="sand">Areia</option>
+                          <option value="graphite">Grafite</option>
+                        </select>
+                      </label>
+                      <label class="paper-default-col">
+                        <span class="craft-sub-label">Textura lateral</span>
+                        <select id="cfg-default-backdrop-texture" class="select-input">
+                          <option value="none">Limpo</option>
+                          <option value="paper">Papel áspero</option>
+                          <option value="grain">Granulado</option>
+                          <option value="dots">Pontos</option>
+                          <option value="grid">Grade</option>
+                          <option value="linen">Linho</option>
+                        </select>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Lista de notas</h3>
+                  <div class="settings-row settings-row-stack" data-search-terms="ordenacao notas recentes data reorganizar">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Ordenação padrão das notas</span>
+                      <span class="settings-desc">“Mais recentes” (padrão) mantém novas no topo e permite reorganizar; “Data” exibe todas por data com aviso da pasta</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Ordenação padrão das notas">
+                      <button type="button" class="seg-btn" data-sort-mode="recent" role="radio" aria-checked="true">Mais recentes</button>
+                      <button type="button" class="seg-btn" data-sort-mode="date" role="radio" aria-checked="false">Data</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row settings-row-stack" data-search-terms="exibicao notas pastas card compactado">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Modo de exibição na barra lateral</span>
+                      <span class="settings-desc">Alterne entre cards completos ou linhas compactadas</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Modo de exibição na barra lateral">
+                      <button type="button" class="seg-btn" data-display-mode="card" role="radio" aria-checked="true">Card</button>
+                      <button type="button" class="seg-btn" data-display-mode="compact" role="radio" aria-checked="false">Compactado</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="hierarquia pastas notas arvore barra lateral">
+                    <div class="settings-row-info">
+                      <label for="cfg-sidebar-hierarchy" class="settings-label">Exibir pastas e notas em hierarquia</label>
+                      <span class="settings-desc">Agrupa notas dentro de suas pastas expansíveis na barra lateral</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-sidebar-hierarchy" checked>
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+
+                  <div class="settings-row settings-row-stack" data-search-terms="agrupar notas lista cards divisoria linha separadora estilo barra lateral">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Estilo da lista de notas</span>
+                      <span class="settings-desc">Escolha entre agrupar cada nota em forma de card ou usar apenas uma divisória</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Estilo da lista de notas">
+                      <button type="button" class="seg-btn" data-list-style="cards" role="radio" aria-checked="true">Cards</button>
+                      <button type="button" class="seg-btn" data-list-style="dividers" role="radio" aria-checked="false">Apenas divisória</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row settings-row-stack" data-search-terms="fixadas blocos cards bento grid lista icone emoji">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Exibição das notas fixadas</span>
+                      <span class="settings-desc">Organiza até 6 notas fixadas em blocos dimensionados automaticamente com ícone, título e cor</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Exibição das notas fixadas">
+                      <button type="button" class="seg-btn" data-pinned-layout="grid" role="radio" aria-checked="true">Blocos (máx. 6)</button>
+                      <button type="button" class="seg-btn" data-pinned-layout="list" role="radio" aria-checked="false">Lista simples</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="resumo previa texto lista barra lateral">
+                    <div class="settings-row-info">
+                      <label for="cfg-sidebar-excerpts" class="settings-label">Mostrar prévia do texto na barra lateral</label>
+                      <span class="settings-desc">Exibe a primeira linha de conteúdo abaixo do título na lista</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-sidebar-excerpts" checked>
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Criação e organização</h3>
+                  <div class="settings-row" data-search-terms="homepage inicio painel abrir nota nova links rapidos">
+                    <div class="settings-row-info">
+                      <label for="cfg-open-homepage" class="settings-label">Abrir Homepage ao clicar em Nova Nota</label>
+                      <span class="settings-desc">Mostra o painel inicial com blocos fixados, links rápidos e modelos antes de criar</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-open-homepage">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="calendario pasta salvar notas dia backup fallback recentes">
+                    <div class="settings-row-info">
+                      <label for="cfg-calendar-save-folder" class="settings-label">Salvar notas do dia em</label>
+                      <span class="settings-desc">Ao salvar fora da pasta Calendário, o Folio mantém automaticamente uma cópia de backup nela como fallback</span>
+                    </div>
+                    <select id="cfg-calendar-save-folder" class="select-input"></select>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" id="sec-hotkey" aria-labelledby="sec-hotkey-title" hidden>
+                <div class="settings-section-head">
+                  <h2 id="sec-hotkey-title" class="settings-section-title">Atalhos</h2>
+                  <p class="settings-section-lead">Atalhos para abrir o Folio, criar notas e navegar</p>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Teclado</h3>
+                  <div class="settings-row" data-search-terms="atalho global combinacao tecla hotkey abrir ocultar fechar janela tela cheia">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Abrir ou fechar o Folio</span>
+                      <span class="settings-desc">Abre a janela em qualquer aplicativo; se já estiver aberta, salva e fecha/oculta automaticamente</span>
+                      <p id="hotkey-status-msg" class="hotkey-feedback" aria-live="polite"></p>
+                    </div>
+                    <div class="hotkey-recorder-wrap">
+                      <button
+                        type="button"
+                        id="btn-record-hotkey"
+                        class="hotkey-recorder"
+                        aria-label="Alterar atalho global para abrir ou fechar o Folio"
+                      >
+                        <span id="hotkey-recorder-keys" class="kbd-group"></span>
+                        <span id="hotkey-recorder-hint" class="hotkey-recorder-hint">Alterar</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-reset-hotkey"
+                        class="icon-btn reset-hotkey-btn"
+                        aria-label="Restaurar atalho padrão"
+                        title="Restaurar padrão (Ctrl+Alt+N)"
+                      ></button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="atalho abrir fechar nova nota rapido captura global">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Abrir ou fechar nova nota</span>
+                      <span class="settings-desc">Abre uma nova anotação instantânea; se pressionado novamente enquanto ela estiver aberta, salva e fecha a anotação</span>
+                      <p id="new-hotkey-status-msg" class="hotkey-feedback" aria-live="polite"></p>
+                    </div>
+                    <div class="hotkey-recorder-wrap">
+                      <button
+                        type="button"
+                        id="btn-record-new-hotkey"
+                        class="hotkey-recorder"
+                        aria-label="Alterar atalho global para abrir ou fechar nova nota"
+                      >
+                        <span id="new-hotkey-recorder-keys" class="kbd-group"></span>
+                        <span id="new-hotkey-recorder-hint" class="hotkey-recorder-hint">Alterar</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-reset-new-hotkey"
+                        class="icon-btn reset-hotkey-btn"
+                        aria-label="Restaurar atalho de abrir nova nota"
+                        title="Restaurar padrão (Alt+Shift+N)"
+                      ></button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="atalho criar nova nota interno ctrl n diferente abrir">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Criar nova nota (dentro do app)</span>
+                      <span class="settings-desc">Sempre cria uma nova nota enquanto o Folio está aberto (diferente do atalho de abrir/fechar nova nota acima)</span>
+                    </div>
+                    <span class="kbd-group"><kbd>Ctrl</kbd><kbd>N</kbd></span>
+                  </div>
+
+                  <div class="settings-row settings-row-stack" data-search-terms="criar nova nota atalho abrir captura rapida hub tela inicial">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Ao chamar o Folio pelo atalho principal</span>
+                      <span class="settings-desc">Escolha se o atalho principal abre o Hub inicial (sem nota aberta), retoma a última nota ou cria uma nota nova</span>
+                    </div>
+                    <div class="segmented" role="radiogroup" aria-label="Comportamento ao chamar o Folio">
+                      <button type="button" class="seg-btn" data-summon-behavior="hub" role="radio" aria-checked="true">Abrir Hub inicial</button>
+                      <button type="button" class="seg-btn" data-summon-behavior="last_note" role="radio" aria-checked="false">Última nota</button>
+                      <button type="button" class="seg-btn" data-summon-behavior="new_note" role="radio" aria-checked="false">Nova nota</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row settings-row-block" data-search-terms="atalhos personalizados customizar abrir aba nota pasta hub">
+                    <div class="settings-block-head">
+                      <div class="settings-row-info">
+                        <span class="settings-label">Atalhos personalizados de navegação e ações</span>
+                        <span class="settings-desc">Crie regras como: tal atalho abre o Hub, tal atalho abre a nota/aba fixada X, tal atalho abre a pasta Y (dentro do app ou global no Windows)</span>
+                      </div>
+                      <button type="button" id="btn-add-custom-hotkey" class="btn btn-secondary">
+                        <span data-icon="plus"></span>
+                        <span>Novo atalho personalizado</span>
+                      </button>
+                    </div>
+                    <div id="custom-hotkeys-list" class="custom-hotkeys-list"></div>
+                  </div>
+
+                  <div class="settings-row is-gated" data-search-terms="criar nova nota atalho abrir captura rapida">
+                    <div class="settings-row-info">
+                      <label for="cfg-create-on-hotkey" class="settings-label">Criar nota também no atalho principal</label>
+                      <span class="settings-desc">Quando desativado, o atalho principal retoma a última nota aberta</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-create-on-hotkey">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" id="sec-window" aria-labelledby="sec-window-title" hidden>
+                <div class="settings-section-head">
+                  <h2 id="sec-window-title" class="settings-section-title">Janela e sistema</h2>
+                  <p class="settings-section-lead">Como o Folio abre, se esconde e se comporta no Windows</p>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Janela</h3>
+                  <div class="settings-row" data-search-terms="ocultar esconder esc janela fechar rapido">
+                    <div class="settings-row-info">
+                      <label for="cfg-hide-esc" class="settings-label">Ocultar com Esc</label>
+                      <span class="settings-desc">Fecha a janela e devolve o foco ao aplicativo anterior</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-hide-esc">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="ocultar clicar fora foco blur flutuante">
+                    <div class="settings-row-info">
+                      <label for="cfg-hide-blur" class="settings-label">Ocultar ao clicar fora</label>
+                      <span class="settings-desc">Comportamento flutuante para captura rápida</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-hide-blur">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="sempre visivel topo always on top fixar janela">
+                    <div class="settings-row-info">
+                      <label for="cfg-always-top" class="settings-label">Sempre visível no topo</label>
+                      <span class="settings-desc">Mantém o Folio sobreposto às outras janelas</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-always-top">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Windows</h3>
+                  <div class="settings-row" data-search-terms="iniciar windows startup inicializacao automatica sistema">
+                    <div class="settings-row-info">
+                      <label for="cfg-startup" class="settings-label">Iniciar com o Windows</label>
+                      <span class="settings-desc">Mantém os atalhos globais ativos após iniciar a sessão</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-startup">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="bandeja sistema tray fechar segundo plano background">
+                    <div class="settings-row-info">
+                      <label for="cfg-tray-close" class="settings-label">Manter na bandeja ao fechar</label>
+                      <span class="settings-desc">Permite reabrir instantaneamente pelo atalho global</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-tray-close">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="iniciar minimizado bandeja discreto segundo plano">
+                    <div class="settings-row-info">
+                      <label for="cfg-start-min" class="settings-label">Iniciar minimizado</label>
+                      <span class="settings-desc">Abre em segundo plano na bandeja do sistema</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-start-min">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" id="sec-storage" aria-labelledby="sec-storage-title" hidden>
+                <div class="settings-section-head">
+                  <h2 id="sec-storage-title" class="settings-section-title">Armazenamento</h2>
+                  <p class="settings-section-lead">Arquivos Markdown no seu computador, salvamento e backup</p>
+                </div>
+
+                <div class="settings-group">
+                  <div class="settings-row settings-row-stack" data-search-terms="pasta notas local diretorio explorer alterar arquivos markdown">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Pasta das notas</span>
+                      <code id="cfg-storage-path" class="path-card truncate" translate="no"></code>
+                    </div>
+                    <div class="settings-actions">
+                      <button type="button" id="btn-pick-folder" class="btn btn-secondary">Alterar pasta</button>
+                      <button type="button" id="btn-open-folder" class="btn btn-ghost">Abrir no Explorer</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="salvamento automatico pausa auto save debounce disco">
+                    <div class="settings-row-info">
+                      <label for="cfg-autosave" class="settings-label">Salvamento automático</label>
+                      <span class="settings-desc">Grava nas pausas de escrita, a cada 2 s contínuos e ao ocultar</span>
+                    </div>
+                    <select id="cfg-autosave" class="select-input">
+                      <option value="200">Rápido (200 ms)</option>
+                      <option value="300">Equilibrado (300 ms)</option>
+                      <option value="600">Suave (600 ms)</option>
+                      <option value="1200">Moderado (1,2 s)</option>
+                    </select>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="resumo local exportar backup json espaco disco">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Resumo local</span>
+                      <span id="storage-stats-summary" class="settings-desc"></span>
+                    </div>
+                    <button type="button" id="btn-export-backup" class="btn btn-secondary">Exportar backup</button>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" id="sec-account" aria-labelledby="sec-account-title" hidden>
+                <div class="settings-section-head">
+                  <h2 id="sec-account-title" class="settings-section-title">Conta</h2>
+                  <p class="settings-section-lead">Opcional: sincronize suas notas entre computadores e iPhone usando o seu próprio banco</p>
+                </div>
+
+                <div class="settings-group">
+                  <div class="settings-row settings-row-stack" data-search-terms="conta nuvem sincronizar sync login entrar sair iphone computadores">
+                    <div class="settings-row-info">
+                      <span id="sync-account-title" class="settings-label">Sincronização na nuvem (opcional)</span>
+                      <span id="sync-account-desc" class="settings-desc">Modo 100% local ativo — nenhum dado de rede é consumido sem conta conectada</span>
+                    </div>
+                    <div class="settings-actions is-gated" id="account-session-actions">
+                      <button type="button" id="btn-sync-now" class="btn btn-secondary">Sincronizar agora</button>
+                      <button type="button" id="btn-sync-logout" class="btn btn-ghost">Sair da conta</button>
+                    </div>
+                  </div>
+
+                  <form id="account-login-form" class="settings-row settings-row-stack account-form" data-search-terms="entrar login criar conta email senha esqueci recuperar servidor supabase" novalidate>
+                    <details class="sync-server-details" id="account-server">
+                      <summary class="sync-server-summary">Seu servidor Supabase</summary>
+                      <p class="settings-desc">Use um projeto gratuito seu: cole a URL e a chave pública dele. Passo a passo em docs/SINCRONIZACAO.md, no GitHub do Folio.</p>
+                      <div class="field-block">
+                        <label for="account-url" class="field-label">Project URL (Supabase)</label>
+                        <input type="url" id="account-url" class="text-input" autocomplete="off">
+                      </div>
+                      <div class="field-block">
+                        <label for="account-key" class="field-label">Anon Public Key</label>
+                        <input type="text" id="account-key" class="text-input" autocomplete="off">
+                      </div>
+                    </details>
+                    <div class="account-fields">
+                      <div class="field-block">
+                        <label for="account-email" class="field-label">E-mail</label>
+                        <input type="email" id="account-email" class="text-input" autocomplete="email" placeholder="voce@exemplo.com">
+                      </div>
+                      <div class="field-block">
+                        <label for="account-password" class="field-label">Senha (mínimo 6 caracteres)</label>
+                        <input type="password" id="account-password" class="text-input" autocomplete="current-password">
+                      </div>
+                    </div>
+                    <div class="settings-actions">
+                      <button type="submit" id="btn-account-login" class="btn btn-primary">Entrar</button>
+                      <button type="button" id="btn-account-signup" class="btn btn-secondary">Criar conta</button>
+                      <button type="button" id="btn-account-recover" class="btn btn-ghost">Esqueci a senha</button>
+                    </div>
+                  </form>
+
+                  <div id="sync-auto-row" class="settings-row is-gated" data-search-terms="sincronizacao automatica delta nuvem background">
+                    <div class="settings-row-info">
+                      <label for="cfg-sync-auto" class="settings-label">Sincronização automática de deltas</label>
+                      <span class="settings-desc">Sincroniza apenas notas alteradas ao abrir, ocultar ou pausar a escrita</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-sync-auto">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+
+                  <div id="account-profile" class="is-gated">
+                    <form id="account-name-form" class="settings-row settings-row-stack account-form" data-search-terms="nome exibicao perfil alterar informacoes" novalidate>
+                      <div class="account-fields">
+                      <div class="field-block">
+                        <label for="account-name" class="field-label">Nome</label>
+                        <input type="text" id="account-name" class="text-input" autocomplete="name" maxlength="60" placeholder="Como você quer ser chamado">
+                      </div>
+                      </div>
+                      <div class="settings-actions"><button type="submit" class="btn btn-secondary">Salvar nome</button></div>
+                    </form>
+                    <form id="account-email-form" class="settings-row settings-row-stack account-form" data-search-terms="email alterar trocar informacoes" novalidate>
+                      <div class="account-fields">
+                      <div class="field-block">
+                        <label for="account-new-email" class="field-label">Novo e-mail</label>
+                        <input type="email" id="account-new-email" class="text-input" autocomplete="email">
+                      </div>
+                      </div>
+                      <div class="settings-actions"><button type="submit" class="btn btn-secondary">Alterar e-mail</button></div>
+                    </form>
+                    <form id="account-password-form" class="settings-row settings-row-stack account-form" data-search-terms="senha alterar trocar seguranca" novalidate>
+                      <div class="account-fields">
+                      <div class="field-block">
+                        <label for="account-new-password" class="field-label">Nova senha</label>
+                        <input type="password" id="account-new-password" class="text-input" autocomplete="new-password">
+                      </div>
+                      <div class="field-block">
+                        <label for="account-confirm-password" class="field-label">Repita a nova senha</label>
+                        <input type="password" id="account-confirm-password" class="text-input" autocomplete="new-password">
+                      </div>
+                      </div>
+                      <div class="settings-actions"><button type="submit" class="btn btn-secondary">Alterar senha</button></div>
+                    </form>
+                  </div>
+
+                  <p id="account-message" class="account-message" role="status" hidden></p>
+                </div>
+              </section>
+
+              <section class="settings-section" id="sec-ai-mcp" aria-labelledby="sec-ai-mcp-title" hidden>
+                <div class="settings-section-head">
+                  <h2 id="sec-ai-mcp-title" class="settings-section-title">IA e MCP</h2>
+                  <p class="settings-section-lead">Conecte provedores de IA e exponha suas notas via protocolo MCP</p>
+                </div>
+
+                <!-- Master ON/OFF AI Toggle right at the top of the section -->
+                <div class="settings-group ai-master-group">
+                  <div class="settings-row ai-master-row" data-search-terms="ia ai ligar desligar ativar desativar mcp inteligencia artificial">
+                    <div class="settings-row-info">
+                      <label for="cfg-ai-enabled" class="settings-label ai-master-label">
+                        <span class="ai-master-dot" id="ai-master-dot" aria-hidden="true"></span>
+                        Ativar IA e serviço MCP
+                      </label>
+                      <span class="settings-desc" id="ai-master-desc">Desligado — nenhum recurso de IA ou servidor MCP local está em execução</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-ai-enabled">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                </div>
+
+                <div id="ai-mcp-options-wrap" class="ai-mcp-options-wrap is-disabled">
+                  <div class="settings-group">
+                    <div class="settings-group-head-row">
+                      <h3 class="settings-subhead">Conexão com IAs, Locais e ACP</h3>
+                      <button type="button" id="btn-detect-local-ai" class="btn btn-secondary btn-sm">Detectar locais e ACP</button>
+                    </div>
+
+                    <div id="ai-detected-bar" class="ai-detected-bar" hidden></div>
+
+                    <div class="settings-row settings-row-stack" data-search-terms="ia provedor openai anthropic claude gemini openrouter groq deepseek mistral xai grok together perplexity ollama lmstudio jan llamacpp acp local modelo api">
+                      <div class="settings-row-info">
+                        <label for="cfg-ai-provider" class="settings-label">Provedor de IA</label>
+                        <span class="settings-desc">Conecte APIs na nuvem, servidores locais (Ollama, LM Studio, Jan, llama.cpp) ou agentes ACP</span>
+                      </div>
+                      <select id="cfg-ai-provider" class="select-input">
+                        <optgroup label="Nuvem (API)">
+                          <option value="openai">OpenAI</option>
+                          <option value="anthropic">Anthropic (Claude)</option>
+                          <option value="gemini">Google Gemini</option>
+                          <option value="openrouter">OpenRouter</option>
+                          <option value="groq">Groq</option>
+                          <option value="deepseek">DeepSeek</option>
+                          <option value="mistral">Mistral AI</option>
+                          <option value="xai">xAI (Grok)</option>
+                          <option value="together">Together AI</option>
+                          <option value="perplexity">Perplexity</option>
+                        </optgroup>
+                        <optgroup label="Modelos Locais">
+                          <option value="ollama">Ollama (Local)</option>
+                          <option value="lmstudio">LM Studio (Local)</option>
+                          <option value="jan">Jan (Local)</option>
+                          <option value="llamacpp">llama.cpp / vLLM / LocalAI</option>
+                        </optgroup>
+                        <optgroup label="Protocolo ACP (como T3 Code)">
+                          <option value="acp">Agente ACP (Stdio JSON-RPC)</option>
+                        </optgroup>
+                        <optgroup label="Personalizado">
+                          <option value="custom">Endpoint OpenAI-compatível</option>
+                        </optgroup>
+                      </select>
+                    </div>
+
+                    <div id="ai-acp-fields" class="ai-acp-fields" hidden>
+                      <div class="settings-row settings-row-stack" data-search-terms="acp agente comando stdio claude codex gemini opencode">
+                        <div class="settings-row-info">
+                          <label for="cfg-ai-acp-command" class="settings-label">Comando do agente ACP</label>
+                          <span class="settings-desc">Binário ACP instalado no sistema (ex.: claude-code-acp, codex-acp, gemini, opencode)</span>
+                        </div>
+                        <input
+                          type="text"
+                          id="cfg-ai-acp-command"
+                          class="text-input"
+                          placeholder="Ex.: claude-code-acp"
+                          autocomplete="off"
+                          spellcheck="false"
+                        >
+                      </div>
+                      <div class="settings-row settings-row-stack" data-search-terms="acp argumentos flags">
+                        <div class="settings-row-info">
+                          <label for="cfg-ai-acp-args" class="settings-label">Argumentos ACP (opcional)</label>
+                          <span class="settings-desc">Ex.: --experimental-acp ou acp</span>
+                        </div>
+                        <input
+                          type="text"
+                          id="cfg-ai-acp-args"
+                          class="text-input"
+                          placeholder="Opcional"
+                          autocomplete="off"
+                          spellcheck="false"
+                        >
+                      </div>
+                    </div>
+
+                    <div id="ai-http-fields">
+                      <div class="settings-row settings-row-stack" data-search-terms="api key chave secreta token ia openai claude gemini">
+                        <div class="settings-row-info">
+                          <label for="cfg-ai-api-key" class="settings-label">Chave de API (API Key)</label>
+                          <span class="settings-desc" id="ai-key-status-desc">Armazenada localmente no seu computador (opcional para modelos locais)</span>
+                        </div>
+                        <div class="ai-input-row">
+                          <input
+                            type="password"
+                            id="cfg-ai-api-key"
+                            class="text-input"
+                            placeholder="Cole sua API Key aqui..."
+                            autocomplete="off"
+                            spellcheck="false"
+                          >
+                          <button type="button" id="btn-toggle-ai-key" class="btn btn-ghost" title="Mostrar ou ocultar chave">Mostrar</button>
+                          <button type="button" id="btn-clear-ai-key" class="btn btn-ghost" hidden>Limpar</button>
+                        </div>
+                      </div>
+
+                      <div class="settings-row settings-row-stack" data-search-terms="endpoint base url servidor ia ollama lmstudio proxy">
+                        <div class="settings-row-info">
+                          <label for="cfg-ai-base-url" class="settings-label">URL base (opcional)</label>
+                          <span class="settings-desc">Deixe em branco para usar o endereço padrão do provedor</span>
+                        </div>
+                        <input
+                          type="url"
+                          id="cfg-ai-base-url"
+                          class="text-input"
+                          placeholder="https://api.openai.com/v1"
+                          autocomplete="off"
+                          spellcheck="false"
+                        >
+                      </div>
+                    </div>
+
+                    <div class="settings-row settings-row-stack" data-search-terms="modelo ia model buscar listar descoberta">
+                      <div class="settings-row-info">
+                        <label for="cfg-ai-model" class="settings-label">Modelo</label>
+                        <span class="settings-desc" id="ai-models-desc">Clique em "Buscar modelos" para listar apenas os modelos realmente disponíveis neste provedor</span>
+                      </div>
+                      <div class="ai-model-wrap">
+                        <div class="ai-input-row">
+                          <input
+                            type="text"
+                            id="cfg-ai-model"
+                            class="text-input"
+                            placeholder="Busque os modelos ou digite o ID do modelo…"
+                            autocomplete="off"
+                            spellcheck="false"
+                          >
+                          <button type="button" id="btn-fetch-ai-models" class="btn btn-secondary">Buscar modelos</button>
+                        </div>
+                        <div id="ai-discovered-wrap" class="ai-discovered-wrap" hidden>
+                          <input
+                            type="search"
+                            id="ai-model-filter"
+                            class="text-input ai-model-filter"
+                            placeholder="Filtrar modelos encontrados…"
+                            autocomplete="off"
+                            spellcheck="false"
+                            hidden
+                          >
+                          <div class="ai-model-presets" id="ai-model-presets"></div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="settings-row" data-search-terms="testar conexao ia salvar verificar">
+                      <div class="settings-row-info">
+                        <span class="settings-label">Status da conexão</span>
+                        <span class="settings-desc" id="ai-conn-status">Salve e teste para validar sua conexão</span>
+                      </div>
+                      <div class="settings-actions">
+                        <button type="button" id="btn-save-ai-config" class="btn btn-secondary">Salvar</button>
+                        <button type="button" id="btn-test-ai-conn" class="btn btn-primary">Testar conexão</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="settings-group">
+                    <h3 class="settings-subhead">Serviço MCP local do Folio</h3>
+                    <div class="settings-row" data-search-terms="mcp model context protocol servidor local claude cursor vscode">
+                      <div class="settings-row-info">
+                        <label for="cfg-mcp-enabled" class="settings-label">Ativar servidor MCP local</label>
+                        <span class="settings-desc" id="mcp-server-status">Desligado — permite que Claude Desktop, Cursor e VS Code consultem suas notas</span>
+                      </div>
+                      <label class="toggle">
+                        <input type="checkbox" id="cfg-mcp-enabled">
+                        <span class="toggle-track" aria-hidden="true"></span>
+                      </label>
+                    </div>
+
+                    <div class="settings-row" data-search-terms="porta mcp local http localhost">
+                      <div class="settings-row-info">
+                        <label for="cfg-mcp-port" class="settings-label">Porta local (127.0.0.1)</label>
+                        <span class="settings-desc">Endpoint JSON-RPC: <code id="mcp-endpoint-preview">http://127.0.0.1:3847/mcp</code></span>
+                      </div>
+                      <input type="number" id="cfg-mcp-port" class="text-input mcp-port-input" min="1024" max="65535" value="3847">
+                    </div>
+
+                    <div class="settings-row" data-search-terms="mcp somente leitura read only seguranca">
+                      <div class="settings-row-info">
+                        <label for="cfg-mcp-read-only" class="settings-label">Modo somente leitura</label>
+                        <span class="settings-desc">Permite listar, buscar e ler notas, mas bloqueia criação ou edição via MCP</span>
+                      </div>
+                      <label class="toggle">
+                        <input type="checkbox" id="cfg-mcp-read-only">
+                        <span class="toggle-track" aria-hidden="true"></span>
+                      </label>
+                    </div>
+
+                    <div class="settings-row settings-row-stack" data-search-terms="mcp token autenticacao bearer seguranca">
+                      <div class="settings-row-info">
+                        <label for="cfg-mcp-auth-token" class="settings-label">Token de autenticação (opcional)</label>
+                        <span class="settings-desc">Exige cabeçalho Authorization: Bearer &lt;token&gt; nas requisições MCP</span>
+                      </div>
+                      <div class="ai-input-row">
+                        <input
+                          type="text"
+                          id="cfg-mcp-auth-token"
+                          class="text-input"
+                          placeholder="Sem token (apenas localhost)"
+                          autocomplete="off"
+                          spellcheck="false"
+                        >
+                        <button type="button" id="btn-gen-mcp-token" class="btn btn-secondary">Gerar token</button>
+                      </div>
+                    </div>
+
+                    <div class="settings-row settings-row-stack" data-search-terms="mcp configuracao json copiar claude cursor vscode">
+                      <div class="settings-row-info">
+                        <span class="settings-label">Configuração para clientes MCP</span>
+                        <span class="settings-desc">Cole no Claude Desktop, Cursor, Windsurf ou VS Code para conectar ao Folio</span>
+                      </div>
+                      <div class="mcp-snippet-box">
+                        <pre id="mcp-config-snippet" class="mcp-snippet-pre"></pre>
+                        <button type="button" id="btn-copy-mcp-snippet" class="btn btn-secondary mcp-copy-btn">Copiar JSON</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="settings-group">
+                    <div class="settings-group-head-row">
+                      <h3 class="settings-subhead">Servidores MCP externos</h3>
+                      <button type="button" id="btn-add-mcp-server" class="btn btn-secondary btn-sm">+ Adicionar servidor</button>
+                    </div>
+                    <div id="mcp-servers-list" class="mcp-servers-list"></div>
+                  </div>
+                </div>
+              </section>
+
+              <section class="settings-section" id="sec-security" aria-labelledby="sec-security-title" hidden>
+                <div class="settings-section-head">
+                  <h2 id="sec-security-title" class="settings-section-title">Privacidade</h2>
+                  <p class="settings-section-lead">Notas protegidas e criptografia local</p>
+                </div>
+
+                <div class="settings-group">
+                  <h3 class="settings-subhead">Cofre</h3>
+                  <div class="settings-row" data-search-terms="cofre senha notas protegidas criptografia aes seguranca privacidade">
+                    <div class="settings-row-info">
+                      <span class="settings-label">Cofre de notas protegidas</span>
+                      <span id="vault-status-desc" class="settings-desc">Criptografia local AES-256-GCM sem envio de dados externos</span>
+                    </div>
+                    <div class="settings-actions">
+                      <button type="button" id="btn-manage-vault" class="btn btn-secondary">Configurar senha</button>
+                      <button type="button" id="btn-lock-now" class="btn btn-ghost" hidden>Bloquear sessão</button>
+                    </div>
+                  </div>
+
+                  <div class="settings-row" data-search-terms="bloquear notas protegidas ocultar janela memoria auto lock">
+                    <div class="settings-row-info">
+                      <label for="cfg-auto-lock" class="settings-label">Bloquear ao ocultar a janela</label>
+                      <span class="settings-desc">Remove a chave da memória quando o Folio é ocultado</span>
+                    </div>
+                    <label class="toggle">
+                      <input type="checkbox" id="cfg-auto-lock">
+                      <span class="toggle-track" aria-hidden="true"></span>
+                    </label>
+                  </div>
+                </div>
+              </section>
+            </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Note Right-Click Context Menu -->
+  <div id="note-context-menu" class="popover-card context-menu" role="menu" hidden></div>
+
+  <!-- Table Cell Dropdown Option Picker & Editor Popover -->
+  <div id="ft-dropdown-popover" class="popover-card ft-dropdown-popover" role="dialog" aria-label="Opções do dropdown" hidden></div>
+
+  <!-- VS Code / Obsidian Command Palette & Quick Switcher (Ctrl+P / Ctrl+Shift+P) -->
+  <div id="command-palette-backdrop" class="cmd-palette-backdrop" hidden>
+    <div id="command-palette-dialog" class="card cmd-palette-dialog" role="dialog" aria-modal="true" aria-label="Paleta de comandos e navegação rápida">
+      <div class="cmd-palette-input-wrap">
+        <span class="cmd-palette-icon" data-icon="terminal"></span>
+        <input
+          type="text"
+          id="command-palette-input"
+          class="cmd-palette-input"
+          placeholder="Ir para nota… (digite > para comandos, @ para seções)"
+          autocomplete="off"
+          spellcheck="false"
+        >
+        <kbd class="cmd-palette-esc">Esc</kbd>
+      </div>
+      <div id="command-palette-list" class="cmd-palette-list" role="listbox"></div>
+      <div class="cmd-palette-footer">
+        <span><kbd>↑</kbd><kbd>↓</kbd> navegar</span>
+        <span><kbd>Enter</kbd> abrir</span>
+        <span><kbd>&gt;</kbd> comandos</span>
+        <span><kbd>@</kbd> seções</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Vim Mode Status Indicator -->
+  <div id="vim-status-pill" class="vim-status-pill" hidden>
+    <span id="vim-mode-badge" class="vim-mode-badge">NORMAL</span>
+    <span id="vim-cmd-buffer" class="vim-cmd-buffer"></span>
+  </div>
+
+  <!-- Modal Card (Confirmations, Folders, Themes, Vault, Note Properties) -->
+  <div id="modal-backdrop" class="modal-backdrop" hidden>
+    <div
+      id="modal-dialog"
+      class="card modal-card"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="modal-title"
+    >
+      <div class="modal-header">
+        <h2 id="modal-title" class="modal-title"></h2>
+        <button type="button" id="modal-close" class="icon-btn" aria-label="Fechar janela de diálogo"></button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Phone-Style Full Emoji & Clean Lucide Icon Picker Overlay -->
+  <div id="icon-picker-backdrop" class="icon-picker-backdrop" hidden>
+    <div id="icon-picker-sheet" class="card icon-picker-sheet" role="dialog" aria-modal="true" aria-label="Escolher ícone ou emoji">
+      <div class="icon-picker-header">
+        <div class="search-field icon-picker-search-wrap">
+          <span class="search-icon" data-icon="search"></span>
+          <input
+            type="search"
+            id="icon-picker-search"
+            class="search-input"
+            placeholder="Buscar emoji ou ícone..."
+            autocomplete="off"
+            spellcheck="false"
+          >
+        </div>
+        <button type="button" id="btn-clear-note-icon" class="btn btn-ghost icon-picker-clear" title="Remover ícone da nota">Remover</button>
+        <button type="button" id="btn-close-icon-picker" class="icon-btn" aria-label="Fechar seletor de ícones"></button>
+      </div>
+      <div id="icon-picker-tabs" class="icon-picker-tabs" role="tablist" aria-label="Categorias de ícones e emojis"></div>
+      <div id="icon-picker-body" class="icon-picker-body">
+        <div id="note-icon-grid" class="icon-picker-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Built-in Media Viewer / Lightbox & Embedded PDF Viewer -->
+  <div id="media-viewer-backdrop" class="media-viewer-backdrop" hidden>
+    <div id="media-viewer-card" class="card media-viewer-card" role="dialog" aria-modal="true" aria-labelledby="media-viewer-title">
+      <div class="media-viewer-header">
+        <div class="media-viewer-title-wrap">
+          <span id="media-viewer-badge" class="media-viewer-badge">PDF</span>
+          <span id="media-viewer-title" class="media-viewer-title truncate">Arquivo</span>
+        </div>
+        <div class="media-viewer-controls">
+          <button type="button" id="btn-mv-zoom-out" class="icon-btn" title="Diminuir zoom" hidden></button>
+          <span id="mv-zoom-label" class="mv-zoom-label" hidden>100%</span>
+          <button type="button" id="btn-mv-zoom-in" class="icon-btn" title="Aumentar zoom" hidden></button>
+          <button type="button" id="btn-mv-download" class="icon-btn" title="Salvar cópia / Baixar"></button>
+          <button type="button" id="btn-mv-reveal" class="icon-btn" title="Abrir no Explorer"></button>
+          <button type="button" id="btn-mv-close" class="icon-btn" title="Fechar (Esc)"></button>
+        </div>
+      </div>
+      <div id="media-viewer-stage" class="media-viewer-stage"></div>
+    </div>
+  </div>
+
+  <!-- Hidden File Input Fallback (PWA / Web mode) -->
+  <input type="file" id="media-file-input" hidden multiple>
+
+  <!-- Floating Toast -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+    <span id="toast-message" class="toast-message"></span>
+    <button type="button" id="toast-action" class="toast-action" hidden></button>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

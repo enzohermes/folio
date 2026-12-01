@@ -1,0 +1,27 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+/folio.exe
+/folio.exe.WebView2/
+/folio.ico
+/node_modules/
+
+# Secrets and local Supabase CLI state
+.env
+.env.*
+supabase/.temp/
+
+# Expo Mobile (iOS Liquid Glass)
+mobile/node_modules/
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+.vscode/
+.idea/

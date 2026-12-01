@@ -1,0 +1,4 @@
+# Link the C runtime statically so folio.exe runs on a clean Windows
+# without installing the Visual C++ redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
