@@ -27,7 +27,7 @@ cargo build --release
 ## Publicar uma versão
 
 1. Atualize `version` no `Cargo.toml`.
-2. Crie e envie a tag: `git tag v0.2.0` e `git push origin v0.2.0`.
+2. Crie e envie a tag: `git tag v0.2.1` e `git push origin v0.2.1`.
 3. O workflow **Release** testa, compila e publica o instalador, o zip portátil e os hashes.
 
 ## Falhas de segurança

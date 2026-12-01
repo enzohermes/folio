@@ -1,4 +1,4 @@
-import { icon } from "./icons.js";
+import { ICON_CATALOG, hasIcon, icon } from "./icons.js";
 import { browserInvoke, resolvePwaAttachmentUrl } from "./pwa_bridge.js";
 
 // ============================================================================
@@ -123,48 +123,10 @@ const NOTE_COLORS = Object.freeze([
 
 const LS_RECENT_ICONS = "folio_recent_icons_v1";
 
-const LUCIDE_NOTE_ICONS = Object.freeze([
-  { id: "icon:file-text", name: "nota documento texto arquivo" },
-  { id: "icon:rocket", name: "foguete projeto lancamento startup" },
-  { id: "icon:lightbulb", name: "ideia lampada insight" },
-  { id: "icon:book-open", name: "livro estudo leitura caderno" },
-  { id: "icon:target", name: "alvo meta objetivo foco" },
-  { id: "icon:briefcase", name: "trabalho negocio maleta carreira" },
-  { id: "icon:code", name: "codigo programacao dev" },
-  { id: "icon:terminal", name: "terminal console cli dev" },
-  { id: "icon:cpu", name: "tecnologia chip hardware ia" },
-  { id: "icon:flame", name: "fogo urgente destaque energia" },
-  { id: "icon:heart", name: "coracao amor saude favorito" },
-  { id: "icon:star", name: "estrela destaque importante" },
-  { id: "icon:sparkles", name: "brilho magia novo destaque" },
-  { id: "icon:compass", name: "bussola hub exploracao mapa" },
-  { id: "icon:zap", name: "raio rapido energia acao" },
-  { id: "icon:calendar", name: "calendario agenda data reuniao" },
-  { id: "icon:clock", name: "relogio tempo prazo horario" },
-  { id: "icon:bookmark", name: "marcador salvo referencia" },
-  { id: "icon:flag", name: "bandeira marco prioridade" },
-  { id: "icon:tag", name: "etiqueta categoria tag" },
-  { id: "icon:hash", name: "hashtag topico canal" },
-  { id: "icon:inbox", name: "caixa entrada inbox tarefas" },
-  { id: "icon:folder", name: "pasta diretorio arquivo" },
-  { id: "icon:home", name: "casa inicio pessoal" },
-  { id: "icon:globe", name: "globo web internet viagem" },
-  { id: "icon:graduation-cap", name: "estudo faculdade curso diploma" },
-  { id: "icon:trophy", name: "trofeu conquista premio meta" },
-  { id: "icon:coffee", name: "cafe pausa rotina" },
-  { id: "icon:palette", name: "paleta arte design cores" },
-  { id: "icon:pen-tool", name: "caneta desenho escrita" },
-  { id: "icon:music", name: "musica som playlist" },
-  { id: "icon:headphones", name: "fone audio podcast" },
-  { id: "icon:camera", name: "camera foto imagem midia" },
-  { id: "icon:image", name: "imagem galeria foto" },
-  { id: "icon:paperclip", name: "clipe anexo arquivo" },
-  { id: "icon:table", name: "tabela planilha dados" },
-  { id: "icon:shield-check", name: "escudo seguranca privacidade" },
-  { id: "icon:lock", name: "cadeado cofre senha privado" },
-  { id: "icon:layers", name: "camadas pilha arquitetura" },
-  { id: "icon:link", name: "link conexao referencia" },
-]);
+// Every icon of the shared catalogue, as note icon values ("icon:name")
+const LUCIDE_NOTE_ICONS = Object.freeze(
+  ICON_CATALOG.flatMap((cat) => cat.items.map(([name, words]) => ({ id: `icon:${name}`, name: words, section: cat.label }))),
+);
 
 const ICON_PICKER_CATEGORIES = Object.freeze([
   { id: "lucide", label: "Ícones", icon: "sparkles", items: LUCIDE_NOTE_ICONS },
@@ -1623,7 +1585,7 @@ function renderNoteIconGrid() {
   let entries = [];
   if (query) {
     LUCIDE_NOTE_ICONS.forEach((it) => {
-      if (normalizeSearchText(`${it.id} ${it.name}`).includes(query)) {
+      if (normalizeSearchText(`${it.id} ${it.name} ${it.section}`).includes(query)) {
         entries.push({ value: it.id, label: it.name });
       }
     });
@@ -1638,7 +1600,7 @@ function renderNoteIconGrid() {
   } else if (state.iconPickerCat === "recent") {
     entries = loadRecentIcons().map((v) => ({ value: v, label: v }));
   } else if (state.iconPickerCat === "lucide") {
-    entries = LUCIDE_NOTE_ICONS.map((it) => ({ value: it.id, label: it.name }));
+    entries = LUCIDE_NOTE_ICONS.map((it) => ({ value: it.id, label: it.name, section: it.section }));
   } else {
     const cat = ICON_PICKER_CATEGORIES.find((c) => c.id === state.iconPickerCat);
     if (cat) {
@@ -1655,7 +1617,16 @@ function renderNoteIconGrid() {
   }
 
   const frag = document.createDocumentFragment();
-  entries.forEach(({ value, label }) => {
+  let lastSection = null;
+  entries.forEach(({ value, label, section }) => {
+    // The catalogue is shown by subject, like in the folder and column choosers
+    if (section && section !== lastSection) {
+      lastSection = section;
+      const title = document.createElement("div");
+      title.className = "icon-picker-section-title icon-picker-section-wide";
+      title.textContent = section;
+      frag.appendChild(title);
+    }
     const btn = document.createElement("button");
     btn.type = "button";
     const active = value === current;
@@ -2854,21 +2825,6 @@ function openCreateThemeModal() {
 // Local Folders UI & Breadcrumbs
 // ============================================================================
 
-const FOLDER_STYLE_ICONS = [
-  "folder",
-  "star",
-  "heart",
-  "sparkles",
-  "file-text",
-  "pin",
-  "lock",
-  "search",
-  "settings",
-  "list",
-  "layout-grid",
-  "palette",
-];
-
 const FOLDER_STYLE_COLORS = [
   { id: "", label: "Padrão", hex: "" },
   { id: "#3b82f6", label: "Azul", hex: "#3b82f6" },
@@ -2883,7 +2839,7 @@ const FOLDER_STYLE_COLORS = [
 function getFolderStyle(folder) {
   const st = state.config?.folder_styles?.[folder];
   return {
-    icon: st?.icon && ICONS[st.icon] ? st.icon : "folder",
+    icon: st?.icon && hasIcon(st.icon) ? st.icon : "folder",
     color: st?.color || "",
   };
 }
@@ -2965,15 +2921,57 @@ async function reorderNoteInFolder(draggedId, targetId, folderKey, placeAfter) {
   await patchConfig({ note_custom_order: nextOrder });
 }
 
+/**
+ * The icon chooser shared by notes, folders and table columns: search box plus
+ * every icon of the catalogue by subject. onPick gets the icon name.
+ */
+function mountIconChooser(host, { value, onPick }) {
+  if (!host) return;
+  let query = "";
+  host.classList.add("icon-chooser");
+  host.innerHTML = `<input type="search" class="text-input icon-chooser-search" placeholder="Buscar ícone (ex.: casa, ideia, dinheiro)" autocomplete="off" aria-label="Buscar ícone">
+    <div class="icon-chooser-body"></div>`;
+  const body = host.querySelector(".icon-chooser-body");
+  const draw = () => {
+    const q = normalizeSearchText(query);
+    const html = ICON_CATALOG.map((cat) => {
+      const items = cat.items.filter(([name, words]) => !q || normalizeSearchText(`${name} ${words} ${cat.label}`).includes(q));
+      if (!items.length) return "";
+      const cells = items
+        .map(
+          ([name, words]) =>
+            `<button type="button" class="icon-picker-cell${name === value ? " is-active" : ""}" data-icon-name="${name}" title="${escapeHtml(words.split(" ")[0] || name)}" aria-label="${escapeHtml(words.split(" ")[0] || name)}">${icon(name, 18)}</button>`,
+        )
+        .join("");
+      return `<div class="icon-picker-section-title">${escapeHtml(cat.label)}</div><div class="icon-picker-grid">${cells}</div>`;
+    }).join("");
+    body.innerHTML = html || `<div class="icon-picker-empty">Nenhum ícone encontrado para “${escapeHtml(query.trim())}”.</div>`;
+  };
+  host.querySelector("input").addEventListener("input", (e) => {
+    query = e.target.value;
+    draw();
+  });
+  body.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-icon-name]");
+    if (!btn) return;
+    value = btn.dataset.iconName;
+    draw();
+    onPick(value);
+  });
+  draw();
+  return {
+    setValue(next) {
+      value = next;
+      draw();
+    },
+  };
+}
+
 function openFolderStyleModal(folder) {
   const cur = getFolderStyle(folder);
   let chosenIcon = cur.icon;
   let chosenColor = cur.color;
 
-  const iconsHtml = FOLDER_STYLE_ICONS.map(
-    (ic) =>
-      `<button type="button" class="folder-style-icon-btn${ic === chosenIcon ? " is-active" : ""}" data-fs-icon="${ic}" title="${ic}">${icon(ic, 15)}</button>`
-  ).join("");
   const colorsHtml = FOLDER_STYLE_COLORS.map(
     (c) =>
       `<button type="button" class="folder-style-color-btn${c.hex === chosenColor ? " is-active" : ""}" data-fs-color="${c.hex}" title="${c.label}" style="background:${c.hex || "var(--bg-hover)"};"></button>`
@@ -2984,7 +2982,7 @@ function openFolderStyleModal(folder) {
     bodyHtml: `
       <div class="field-block">
         <span class="field-label">Ícone da pasta</span>
-        <div class="folder-style-icons">${iconsHtml}</div>
+        <div id="folder-icon-chooser"></div>
       </div>
       <div class="field-block">
         <span class="field-label">Cor da pasta</span>
@@ -2993,12 +2991,7 @@ function openFolderStyleModal(folder) {
     `,
     confirmLabel: "Salvar",
     onOpen: () => {
-      document.querySelectorAll("[data-fs-icon]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          chosenIcon = btn.getAttribute("data-fs-icon");
-          document.querySelectorAll("[data-fs-icon]").forEach((b) => b.classList.toggle("is-active", b === btn));
-        });
-      });
+      mountIconChooser($("folder-icon-chooser"), { value: chosenIcon, onPick: (name) => (chosenIcon = name) });
       document.querySelectorAll("[data-fs-color]").forEach((btn) => {
         btn.addEventListener("click", () => {
           chosenColor = btn.getAttribute("data-fs-color");
@@ -5844,18 +5837,6 @@ function openAddQuickLinkModal() {
   const noteOpts = activeNotes
     .map((n) => `<option value="${escapeHtml(n.title)}">${escapeHtml(n.title)}</option>`)
     .join("");
-  const presetIcons = [
-    "icon:file-text",
-    "icon:globe",
-    "icon:link",
-    "icon:bookmark",
-    "icon:rocket",
-    "icon:star",
-    "icon:briefcase",
-    "icon:book-open",
-    "icon:folder",
-    "icon:compass",
-  ];
   let selectedIcon = "icon:file-text";
 
   openModal({
@@ -5885,14 +5866,7 @@ function openAddQuickLinkModal() {
       </div>
       <div class="field-block">
         <span class="field-label">Ícone (ou emoji personalizado opcional)</span>
-        <div id="ql-icon-row" class="ql-icon-row">
-          ${presetIcons
-            .map(
-              (ic) =>
-                `<button type="button" class="ql-icon-chip${ic === selectedIcon ? " is-active" : ""}" data-ql-icon="${ic}" title="${ic.slice(5)}">${renderNoteIconHtml(ic, 15)}</button>`
-            )
-            .join("")}
-        </div>
+        <div id="ql-icon-chooser"></div>
         <input type="text" id="ql-icon-custom" class="text-input" placeholder="Opcional: digite um emoji personalizado" maxlength="8" style="margin-top:8px">
         <p id="ql-err" class="field-error" hidden></p>
       </div>
@@ -5904,25 +5878,17 @@ function openAddQuickLinkModal() {
       const noteSel = $("ql-note-select");
       const targetInp = $("ql-target");
       const titleInp = $("ql-title");
-      const iconRow = $("ql-icon-row");
       const customInp = $("ql-icon-custom");
 
-      const syncChips = () => {
-        iconRow?.querySelectorAll(".ql-icon-chip").forEach((btn) => {
-          btn.classList.toggle(
-            "is-active",
-            !(customInp?.value || "").trim() && btn.getAttribute("data-ql-icon") === selectedIcon
-          );
-        });
-      };
-
-      iconRow?.addEventListener("click", (e) => {
-        const chip = e.target.closest("[data-ql-icon]");
-        if (!chip) return;
-        selectedIcon = chip.getAttribute("data-ql-icon");
-        if (customInp) customInp.value = "";
-        syncChips();
+      const chooser = mountIconChooser($("ql-icon-chooser"), {
+        value: selectedIcon.slice(5),
+        onPick: (name) => {
+          selectedIcon = `icon:${name}`;
+          if (customInp) customInp.value = "";
+        },
       });
+      // A typed emoji wins over the chosen icon, so nothing stays highlighted
+      const syncChips = () => chooser?.setValue((customInp?.value || "").trim() ? "" : selectedIcon.slice(5));
 
       customInp?.addEventListener("input", syncChips);
 
@@ -7419,14 +7385,7 @@ const FT_COL_TYPES = [
   { id: "check", label: "Caixa de seleção", icon: "square-check" },
 ];
 const FT_COL_TYPE_IDS = new Set(FT_COL_TYPES.map((t) => t.id));
-// Icons the user can give a column header in place of the type icon (spec.i)
-const FT_COL_ICONS = [
-  "type", "hash", "circle-dot", "calendar", "square-check", "list",
-  "user", "tag", "flag", "star", "heart", "bookmark",
-  "clock", "target", "flame", "zap", "lightbulb", "rocket",
-  "briefcase", "folder", "file-text", "link", "paperclip", "image",
-  "globe", "home", "lock", "inbox", "trophy", "coffee",
-];
+// A column header may use any icon of the shared catalogue (spec.i)
 // Cells of these types hold a widget instead of free text
 const FT_WIDGET_TYPES = new Set(["select", "date", "check"]);
 const FT_COLORS = [
@@ -7448,7 +7407,7 @@ const FT_MONTHS_LONG = ["janeiro", "fevereiro", "março", "abril", "maio", "junh
 function normalizeColSpec(raw) {
   const t = FT_COL_TYPE_IDS.has(raw?.t) ? raw.t : "text";
   const spec = { t };
-  if (FT_COL_ICONS.includes(raw?.i)) spec.i = raw.i;
+  if (typeof raw?.i === "string" && hasIcon(raw.i)) spec.i = raw.i;
   if (t === "select") {
     const seen = new Set();
     spec.o = (Array.isArray(raw?.o) ? raw.o : [])
@@ -17562,35 +17521,34 @@ function openTableContextMenu(x, y, cell, mode = "cell") {
 }
 
 function openColumnIconMenu(x, y, tbl, cIdx) {
-  const menu = els.noteContextMenu;
-  menu.innerHTML = "";
+  closeNoteContextMenu();
   const spec = getTableCols(tbl)[cIdx] || { t: "text" };
-  const heading = document.createElement("div");
-  heading.className = "ctx-heading";
-  heading.textContent = "Ícone da coluna";
-  const grid = document.createElement("div");
-  grid.className = "ctx-chip-row ctx-icon-grid";
   const typeIcon = FT_COL_TYPES.find((t) => t.id === spec.t)?.icon || "type";
-  const current = spec.i || typeIcon;
-  FT_COL_ICONS.forEach((name) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = `ctx-chip${name === current ? " is-active" : ""}`;
-    b.setAttribute("data-icon", name);
-    b.setAttribute("aria-label", name);
-    b.innerHTML = icon(name, 15);
-    b.addEventListener("click", () => {
-      closeNoteContextMenu();
-      // Picking the type's own icon goes back to following the type
-      setColumnIcon(tbl, cIdx, name === typeIcon ? "" : name);
-    });
-    grid.appendChild(b);
+  openModal({
+    title: "Ícone da coluna",
+    bodyHtml: '<div id="column-icon-chooser"></div>',
+    confirmLabel: "Fechar",
+    extraAction: spec.i
+      ? {
+          label: "Usar o ícone do tipo",
+          onClick: () => {
+            closeModal();
+            setColumnIcon(tbl, cIdx, "");
+          },
+        }
+      : null,
+    onOpen: () => {
+      mountIconChooser($("column-icon-chooser"), {
+        value: spec.i || typeIcon,
+        onPick: (name) => {
+          closeModal();
+          // Picking the type's own icon goes back to following the type
+          setColumnIcon(tbl, cIdx, name === typeIcon ? "" : name);
+        },
+      });
+    },
+    onConfirm: () => true,
   });
-  menu.append(heading, grid);
-  menu.hidden = false;
-  const rect = menu.getBoundingClientRect();
-  menu.style.left = `${Math.min(x, Math.max(8, window.innerWidth - rect.width - 8))}px`;
-  menu.style.top = `${Math.min(y, Math.max(8, window.innerHeight - rect.height - 8))}px`;
 }
 
 function openDoneRowContextMenu(x, y, row) {

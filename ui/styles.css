@@ -4540,6 +4540,37 @@ kbd {
 .modal-body p { margin: 0; }
 .modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
 
+/* The Windows caption buttons sit over the top-right corner: settings start below them */
+:root[data-platform="desktop"] .settings-surface {
+  padding-top: 44px;
+}
+
+/* One icon chooser for notes, folders and table columns */
+.icon-chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.icon-chooser-body {
+  max-height: min(320px, 48vh);
+  overflow-y: auto;
+  padding-right: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.icon-chooser .icon-picker-grid {
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
+}
+
+.icon-picker-section-wide {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+
 /* "Sincronizar" dialog */
 .modal-card.modal-card-sync {
   max-width: 560px;
