@@ -1,6 +1,6 @@
 # Sincronização com o seu próprio banco
 
-O Folio não tem servidor próprio. Para sincronizar, você cria um projeto no [Supabase](https://supabase.com) (o plano gratuito atende ao uso pessoal) e aponta o app para ele. As notas ficam na **sua** conta.
+O Vinco não tem servidor próprio. Para sincronizar, você cria um projeto no [Supabase](https://supabase.com) (o plano gratuito atende ao uso pessoal) e aponta o app para ele. As notas ficam na **sua** conta.
 
 Leva cerca de 10 minutos.
 
@@ -47,14 +47,14 @@ Em **Authentication › Sign In / Providers**, deixe **Email** ativado. Para uso
 
 Em **Project Settings**:
 
-| Campo no Folio | Onde está no Supabase |
+| Campo no Vinco | Onde está no Supabase |
 | --- | --- |
 | Project URL | **Data API › Project URL** (`https://xxxx.supabase.co`) |
 | Anon Public Key | **API Keys**: chave `anon` / `publishable` |
 
 > **Nunca** use a chave `service_role` ou `secret`. Ela ignora todas as regras de segurança.
 
-## 5. Conectar o Folio
+## 5. Conectar o Vinco
 
 1. Abra **Configurações** (`Ctrl+,`) **› Conta**.
 2. Em **Seu servidor Supabase**, cole a URL e a chave.
@@ -65,15 +65,22 @@ Em **Project Settings**:
 
 Depois de criar a sua conta, desligue **Allow new users to sign up** em **Authentication › Sign In / Providers**. Assim ninguém mais cria contas no seu projeto, mesmo que conheça a URL e a chave.
 
-## Usar no iPhone (experimental)
+## No iPhone
 
-1. Publique a pasta [`ui/`](../ui) em uma hospedagem estática (Cloudflare Pages, Vercel, Netlify ou GitHub Pages). Não há etapa de build.
-2. Abra o endereço no Safari e toque em **Compartilhar › Adicionar à Tela de Início**.
-3. Conecte com a mesma URL, chave, e-mail e senha.
+Veja [IPHONE.md](IPHONE.md).
 
-Há também um app Expo em [`mobile/`](../mobile): `npm install` e `npx expo start`.
+## Escolher o que sincronizar
 
-A interface web ainda é pensada para telas grandes; em celulares alguns elementos podem se sobrepor.
+Ao clicar em **Sincronizar agora** (ou no selo de nuvem no rodapé), o Vinco compara os dois lados sem alterar nenhuma nota e mostra:
+
+| Parte | O que é |
+| --- | --- |
+| Caminhos | A pasta de notas deste aparelho (com **Alterar** no Windows) e o seu servidor |
+| Fluxo | Enviar e receber, só enviar ou só receber |
+| Resumo | Quantas notas vão em cada sentido, quantas são novas e o tamanho |
+| Pastas | Quais entram, com o tamanho de cada uma e as notas pendentes |
+
+A escolha de pastas é guardada e vale também para a sincronização automática. O fluxo vale só para aquela vez. Uma pasta desmarcada não é apagada de nenhum lado; ao marcá-la de novo, o que faltou é sincronizado.
 
 ## O que é sincronizado
 
@@ -96,5 +103,6 @@ A interface web ainda é pensada para telas grandes; em celulares alguns element
 | "Informe a URL do projeto Supabase e a Anon Key" | Preencha **Seu servidor Supabase** |
 | "Conta criada! Confirme seu e-mail" | Confirme pelo link ou desligue **Confirm email** |
 | Erro 404 ou tabela inexistente ao sincronizar | Rode o `schema.sql` no projeto certo |
+| Um aparelho ignora as pastas escolhidas | A escolha é de cada aparelho, e versões antigas sincronizam tudo |
 | Não consegue criar conta | Reative as inscrições por um momento |
 | Projeto gratuito pausado | Reative-o no painel do Supabase |

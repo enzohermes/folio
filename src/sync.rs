@@ -1,7 +1,9 @@
 use crate::storage::{NoteStorage, SyncNoteRecord};
+use crate::sync_plan::{plan_sync, ChangeKind, Op, PlanItem, RemoteChange, SyncOptions};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -224,7 +226,7 @@ mod winhttp {
         body: Option<&[u8]>,
     ) -> Result<HttpResponse, String> {
         let parsed = parse_url(url)?;
-        let agent_w = to_wide("FolioSync/0.1 (Windows Native)");
+        let agent_w = to_wide("VincoSync/0.1 (Windows Native)");
         let host_w = to_wide(&parsed.host);
         let verb_w = to_wide(method);
         let path_w = to_wide(&parsed.path_and_query);
@@ -639,188 +641,148 @@ fn parse_auth_session(
 }
 
 // ============================================================================
-// Delta Sync Engine (O(changed notes), 3-Way Conflict Resolution, Tombstones)
+// Delta Sync Engine (the decisions live in `sync_plan`)
 // ============================================================================
 
-pub fn run_delta_sync(
-    storage_dir: PathBuf,
-    mut creds: SyncCredentials,
-    local_vault_verifier: Option<String>,
-) -> Result<SyncOutcome, String> {
-    let storage = NoteStorage::new(storage_dir)?;
-    let mut manifest = storage.load_sync_manifest();
-    if local_vault_verifier.is_some() && manifest.vault_verifier != local_vault_verifier {
-        manifest.vault_verifier = local_vault_verifier.clone();
+const PAGE_SIZE: usize = 1000;
+
+/// An authenticated connection that renews the access token once on 401.
+struct Session {
+    base_url: String,
+    creds: SyncCredentials,
+    refreshed_access: Option<String>,
+    refreshed_refresh: Option<String>,
+}
+
+impl Session {
+    fn new(creds: SyncCredentials) -> Self {
+        Self {
+            base_url: creds.url.trim().trim_end_matches('/').to_string(),
+            creds,
+            refreshed_access: None,
+            refreshed_refresh: None,
+        }
     }
 
-    let mut refreshed_access: Option<String> = None;
-    let mut refreshed_refresh: Option<String> = None;
-
-    let clean_url = creds.url.trim().trim_end_matches('/').to_string();
-
-    // Helper closure that retries once with token refresh on 401
-    let authed_request = |method: &str,
-                          path: &str,
-                          extra_headers: &[(&str, &str)],
-                          body: Option<&[u8]>,
-                          creds: &mut SyncCredentials,
-                          ref_acc: &mut Option<String>,
-                          ref_ref: &mut Option<String>|
-     -> Result<HttpResponse, String> {
-        let full_url = format!("{clean_url}{path}");
-        let bearer = format!("Bearer {}", creds.access_token);
-        let mut hdrs = vec![
-            ("apikey", creds.anon_key.as_str()),
+    fn send(
+        &self,
+        method: &str,
+        url: &str,
+        extra_headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+    ) -> Result<HttpResponse, String> {
+        let bearer = format!("Bearer {}", self.creds.access_token);
+        let mut headers = vec![
+            ("apikey", self.creds.anon_key.as_str()),
             ("Authorization", bearer.as_str()),
         ];
-        hdrs.extend_from_slice(extra_headers);
-        let first = winhttp::request(method, &full_url, &hdrs, body)?;
-        if first.status == 401 && !creds.refresh_token.is_empty() {
-            let (new_acc, new_ref) = auth_refresh(creds)?;
-            creds.access_token = new_acc.clone();
-            creds.refresh_token = new_ref.clone();
-            *ref_acc = Some(new_acc);
-            *ref_ref = Some(new_ref);
-
-            let new_bearer = format!("Bearer {}", creds.access_token);
-            let mut retry_hdrs = vec![
-                ("apikey", creds.anon_key.as_str()),
-                ("Authorization", new_bearer.as_str()),
-            ];
-            retry_hdrs.extend_from_slice(extra_headers);
-            return winhttp::request(method, &full_url, &retry_hdrs, body);
-        }
-        Ok(first)
-    };
-
-    // 1. Sync Vault Verifier via `folio_profiles` (optional table; gracefully skipped if not created yet)
-    let mut remote_vault_verifier: Option<String> = None;
-    let profile_path = format!(
-        "/rest/v1/folio_profiles?user_id=eq.{}&select=user_id,vault_verifier,updated_at",
-        url_encode_component(&creds.user_id)
-    );
-    if let Ok(prof_resp) = authed_request(
-        "GET",
-        &profile_path,
-        &[],
-        None,
-        &mut creds,
-        &mut refreshed_access,
-        &mut refreshed_refresh,
-    ) {
-        if (200..300).contains(&prof_resp.status) {
-            if let Ok(rows) = serde_json::from_str::<Vec<RemoteProfileRow>>(&prof_resp.body) {
-                if let Some(row) = rows.into_iter().next() {
-                    if let Some(rv) = row.vault_verifier.filter(|s| !s.trim().is_empty()) {
-                        remote_vault_verifier = Some(rv.clone());
-                        if manifest.vault_verifier.is_none() {
-                            manifest.vault_verifier = Some(rv);
-                        }
-                    }
-                }
-            }
-            if let Some(ref lv) = manifest.vault_verifier {
-                if remote_vault_verifier.as_ref() != Some(lv) {
-                    let upsert_body = serde_json::to_vec(&json!({
-                        "user_id": creds.user_id,
-                        "vault_verifier": lv,
-                        "updated_at": Utc::now().to_rfc3339(),
-                    }))
-                    .unwrap_or_default();
-                    let _ = authed_request(
-                        "POST",
-                        "/rest/v1/folio_profiles?on_conflict=user_id",
-                        &[
-                            ("Content-Type", "application/json"),
-                            ("Prefer", "resolution=merge-duplicates,return=minimal"),
-                        ],
-                        Some(&upsert_body),
-                        &mut creds,
-                        &mut refreshed_access,
-                        &mut refreshed_refresh,
-                    );
-                }
-            }
-        }
+        headers.extend_from_slice(extra_headers);
+        winhttp::request(method, url, &headers, body)
     }
 
-    // 2. Pull remote notes delta (`updated_at > last_cursor`)
-    let mut notes_query = format!(
-        "/rest/v1/folio_notes?user_id=eq.{}&select=id,title,folder,content,created_at,updated_at,pinned,favorite,locked,trashed,trashed_at,deleted_at&order=updated_at.asc",
-        url_encode_component(&creds.user_id)
-    );
-    if let Some(ref cursor) = manifest.last_cursor {
-        notes_query.push_str("&updated_at=gt.");
-        notes_query.push_str(&url_encode_component(cursor));
+    fn request(
+        &mut self,
+        method: &str,
+        path: &str,
+        extra_headers: &[(&str, &str)],
+        body: Option<&[u8]>,
+    ) -> Result<HttpResponse, String> {
+        let url = format!("{}{path}", self.base_url);
+        let first = self.send(method, &url, extra_headers, body)?;
+        if first.status != 401 || self.creds.refresh_token.is_empty() {
+            return Ok(first);
+        }
+        let (access, refresh) = auth_refresh(&self.creds)?;
+        self.creds.access_token = access.clone();
+        self.creds.refresh_token = refresh.clone();
+        self.refreshed_access = Some(access);
+        self.refreshed_refresh = Some(refresh);
+        self.send(method, &url, extra_headers, body)
     }
 
-    let pull_resp = authed_request(
-        "GET",
-        &notes_query,
-        &[],
-        None,
-        &mut creds,
-        &mut refreshed_access,
-        &mut refreshed_refresh,
-    )?;
+    /// Every server row changed after the cursor, oldest first.
+    fn pull(&mut self, cursor: Option<&str>) -> Result<Vec<RemoteChange>, String> {
+        let mut query = format!(
+            "/rest/v1/folio_notes?user_id=eq.{}&select=id,title,folder,content,created_at,updated_at,pinned,favorite,locked,trashed,trashed_at,deleted_at&order=updated_at.asc,id.asc",
+            url_encode_component(&self.creds.user_id)
+        );
+        if let Some(cursor) = cursor {
+            query.push_str("&updated_at=gt.");
+            query.push_str(&url_encode_component(cursor));
+        }
 
-    if !(200..300).contains(&pull_resp.status) {
-        return Err(extract_supabase_error(&pull_resp.body, pull_resp.status));
+        let mut changes = Vec::new();
+        loop {
+            let page = format!("{query}&limit={PAGE_SIZE}&offset={}", changes.len());
+            let response = self.request("GET", &page, &[], None)?;
+            if !(200..300).contains(&response.status) {
+                return Err(extract_supabase_error(&response.body, response.status));
+            }
+            let rows: Vec<RemoteNoteRow> = serde_json::from_str(&response.body)
+                .map_err(|e| format!("Falha ao interpretar notas da nuvem: {e}"))?;
+            let count = rows.len();
+            changes.extend(rows.into_iter().map(remote_change));
+            if count < PAGE_SIZE {
+                break;
+            }
+        }
+        changes.retain(|c| NoteStorage::validate_id(&c.record.id).is_ok());
+        Ok(changes)
     }
 
-    let remote_rows: Vec<RemoteNoteRow> = serde_json::from_str(&pull_resp.body)
-        .map_err(|e| format!("Falha ao interpretar notas da nuvem: {e}"))?;
-
-    let mut local_map = storage.load_all_sync_records()?;
-    let mut pulled = 0usize;
-    let mut conflicts = 0usize;
-    let mut deleted_local = 0usize;
-    let mut max_remote_cursor = manifest.last_cursor.clone();
-
-    for r in remote_rows {
-        if NoteStorage::validate_id(&r.id).is_err() {
-            continue;
+    /// Syncs the vault password verifier (optional table, skipped if missing).
+    fn sync_vault_verifier(&mut self, local: &mut Option<String>) {
+        let path = format!(
+            "/rest/v1/folio_profiles?user_id=eq.{}&select=user_id,vault_verifier,updated_at",
+            url_encode_component(&self.creds.user_id)
+        );
+        let Ok(response) = self.request("GET", &path, &[], None) else {
+            return;
+        };
+        if !(200..300).contains(&response.status) {
+            return;
         }
-        if max_remote_cursor
-            .as_ref()
-            .is_none_or(|c| r.updated_at > *c)
-        {
-            max_remote_cursor = Some(r.updated_at.clone());
+        let Ok(rows) = serde_json::from_str::<Vec<RemoteProfileRow>>(&response.body) else {
+            return;
+        };
+        let remote = rows
+            .into_iter()
+            .next()
+            .and_then(|row| row.vault_verifier)
+            .filter(|s| !s.trim().is_empty());
+        if local.is_none() {
+            *local = remote.clone();
         }
-
-        // Case A: Remote note was permanently deleted (tombstone)
-        if let Some(ref del_at) = r.deleted_at {
-            if let Some(local) = local_map.get(&r.id) {
-                if &local.updated_at <= del_at {
-                    let _ = storage.remove_from_sync(&r.id);
-                    local_map.remove(&r.id);
-                    deleted_local += 1;
-                }
-            }
-            manifest.tombstones.remove(&r.id);
-            manifest
-                .synced_versions
-                .insert(r.id.clone(), r.updated_at.clone());
-            continue;
+        if local.is_some() && remote != *local {
+            let body = serde_json::to_vec(&json!({
+                "user_id": self.creds.user_id,
+                "vault_verifier": local,
+                "updated_at": Utc::now().to_rfc3339(),
+            }))
+            .unwrap_or_default();
+            let _ = self.request(
+                "POST",
+                "/rest/v1/folio_profiles?on_conflict=user_id",
+                &[
+                    ("Content-Type", "application/json"),
+                    ("Prefer", "resolution=merge-duplicates,return=minimal"),
+                ],
+                Some(&body),
+            );
         }
+    }
+}
 
-        // If deleted locally more recently than remote update, keep local tombstone to push
-        if let Some(local_del_at) = manifest.tombstones.get(&r.id) {
-            if local_del_at > &r.updated_at {
-                continue;
-            } else {
-                manifest.tombstones.remove(&r.id);
-            }
-        }
-
-        let remote_rec = SyncNoteRecord {
-            id: r.id.clone(),
+fn remote_change(r: RemoteNoteRow) -> RemoteChange {
+    RemoteChange {
+        record: SyncNoteRecord {
+            id: r.id,
             title: r.title,
             folder: r.folder,
             color: String::new(),
             icon: String::new(),
             created_at: r.created_at,
-            updated_at: r.updated_at.clone(),
+            updated_at: r.updated_at,
             pinned: r.pinned,
             favorite: r.favorite,
             locked: r.locked,
@@ -829,207 +791,318 @@ pub fn run_delta_sync(
             raw_body: r.content,
             calendar_date: None,
             calendar_backup_of: None,
-        };
-
-        if let Some(local) = local_map.get(&r.id).cloned() {
-            if records_equivalent(&local, &remote_rec) {
-                manifest
-                    .synced_versions
-                    .insert(r.id.clone(), remote_rec.updated_at.clone());
-                continue;
-            }
-
-            let base_ver = manifest.synced_versions.get(&r.id).cloned();
-            let local_changed = base_ver.as_ref() != Some(&local.updated_at);
-            let remote_changed = base_ver.as_ref() != Some(&remote_rec.updated_at);
-
-            match (local_changed, remote_changed) {
-                (false, true) => {
-                    // Clean fast-forward from cloud
-                    storage.upsert_from_sync(&remote_rec)?;
-                    manifest
-                        .synced_versions
-                        .insert(r.id.clone(), remote_rec.updated_at.clone());
-                    local_map.insert(r.id.clone(), remote_rec);
-                    pulled += 1;
-                }
-                (true, false) => {
-                    // Only local changed; will be pushed in step 3
-                }
-                (true, true) => {
-                    // Both devices edited this note offline -> 3-way conflict resolution (zero data loss)
-                    if remote_rec.updated_at >= local.updated_at {
-                        if local.raw_body != remote_rec.raw_body {
-                            let _ = storage.save_conflict_copy(&local);
-                            conflicts += 1;
-                        }
-                        storage.upsert_from_sync(&remote_rec)?;
-                        manifest
-                            .synced_versions
-                            .insert(r.id.clone(), remote_rec.updated_at.clone());
-                        local_map.insert(r.id.clone(), remote_rec);
-                        pulled += 1;
-                    } else if local.raw_body != remote_rec.raw_body {
-                        let _ = storage.save_conflict_copy(&remote_rec);
-                        conflicts += 1;
-                    }
-                }
-                (false, false) => {}
-            }
-        } else {
-            // New note from cloud
-            storage.upsert_from_sync(&remote_rec)?;
-            manifest
-                .synced_versions
-                .insert(r.id.clone(), remote_rec.updated_at.clone());
-            local_map.insert(r.id.clone(), remote_rec);
-            pulled += 1;
-        }
+        },
+        deleted_at: r.deleted_at,
     }
+}
 
-    // Refresh local_map if conflict copies were created
-    if conflicts > 0 {
-        local_map = storage.load_all_sync_records()?;
-    }
+// ----------------------------------------------------------------------------
+// Preview: what a sync would move, for the "Sincronizar" dialog
+// ----------------------------------------------------------------------------
 
-    // 3. Collect local delta to push (only modified/new notes + local tombstones)
-    let mut push_payload: Vec<Value> = Vec::new();
-    let mut pushed_versions: Vec<(String, String)> = Vec::new();
+#[derive(Debug, Clone, Serialize)]
+pub struct PreviewItem {
+    pub id: String,
+    pub title: String,
+    /// Absent for deletions sent to the server, which belong to no folder.
+    pub folder: Option<String>,
+    pub up: bool,
+    pub kind: ChangeKind,
+    pub bytes: u64,
+    /// Attachment id and size, only for notes being sent.
+    pub attachments: Vec<(String, u64)>,
+}
 
-    for (id, rec) in &local_map {
-        // Never push local Calendar backup copies to the cloud to prevent duplicates across devices.
-        if rec.calendar_backup_of.is_some() {
-            continue;
+#[derive(Debug, Clone, Serialize)]
+pub struct PreviewFolder {
+    pub folder: String,
+    pub notes: usize,
+    pub bytes: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct SyncPreview {
+    pub local_path: String,
+    pub server: String,
+    pub items: Vec<PreviewItem>,
+    pub folders: Vec<PreviewFolder>,
+    #[serde(skip)]
+    pub refreshed_access_token: Option<String>,
+    #[serde(skip)]
+    pub refreshed_refresh_token: Option<String>,
+}
+
+fn preview_item(
+    item: &PlanItem,
+    local: &BTreeMap<String, SyncNoteRecord>,
+    storage: &NoteStorage,
+) -> PreviewItem {
+    let (id, title, folder, bytes, up) = match &item.op {
+        Op::Download { remote, .. } | Op::SaveRemoteCopy { remote } => (
+            remote.id.clone(),
+            remote.title.clone(),
+            Some(remote.folder.clone()),
+            remote.raw_body.len() as u64,
+            false,
+        ),
+        Op::DeleteLocal { id, .. } => {
+            let note = local.get(id);
+            (
+                id.clone(),
+                note.map(|n| n.title.clone()).unwrap_or_default(),
+                note.map(|n| n.folder.clone()),
+                0,
+                false,
+            )
         }
-        let needs_push = manifest
-            .synced_versions
-            .get(id)
-            .is_none_or(|synced_ts| synced_ts != &rec.updated_at);
-        if needs_push {
-            push_payload.push(json!({
-                "user_id": creds.user_id,
-                "id": rec.id,
-                "title": rec.title,
-                "folder": rec.folder,
-                "content": rec.raw_body,
-                "created_at": rec.created_at,
-                "updated_at": rec.updated_at,
-                "pinned": rec.pinned,
-                "favorite": rec.favorite,
-                "locked": rec.locked,
-                "trashed": rec.trashed,
-                "trashed_at": rec.trashed_at,
-                "deleted_at": Value::Null,
-            }));
-            pushed_versions.push((rec.id.clone(), rec.updated_at.clone()));
-        }
+        Op::Upload { local } => (
+            local.id.clone(),
+            local.title.clone(),
+            Some(local.folder.clone()),
+            local.raw_body.len() as u64,
+            true,
+        ),
+        Op::UploadDeletion { id, .. } => (id.clone(), String::new(), None, 0, true),
+    };
+    let attachments = match &item.op {
+        Op::Upload { local } => extract_attachment_ids(&local.raw_body)
+            .into_iter()
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .filter_map(|att| {
+                let path = storage.attachment_disk_path(&att).ok()?;
+                let size = std::fs::metadata(path).ok()?.len();
+                Some((att, size))
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    PreviewItem {
+        id,
+        title,
+        folder,
+        up,
+        kind: item.kind,
+        bytes,
+        attachments,
     }
+}
 
-    let tombstones_snapshot: Vec<(String, String)> = manifest
-        .tombstones
+/// Reads both sides and reports the pending changes without applying any.
+pub fn preview_sync(storage_dir: PathBuf, creds: SyncCredentials) -> Result<SyncPreview, String> {
+    let storage = NoteStorage::new(storage_dir)?;
+    let manifest = storage.load_sync_manifest();
+    let mut session = Session::new(creds);
+    let remote = session.pull(manifest.last_cursor.as_deref())?;
+    let local = storage.load_all_sync_records()?;
+    let plan = plan_sync(&local, &remote, &manifest, &SyncOptions::default());
+
+    let items = plan
+        .incoming
         .iter()
-        .map(|(k, v)| (k.clone(), v.clone()))
+        .chain(plan.outgoing.iter())
+        .map(|item| preview_item(item, &local, &storage))
         .collect();
 
-    for (del_id, del_at) in &tombstones_snapshot {
-        if !local_map.contains_key(del_id) {
-            push_payload.push(json!({
-                "user_id": creds.user_id,
-                "id": del_id,
-                "title": "",
-                "folder": "",
-                "content": "",
-                "created_at": del_at,
-                "updated_at": del_at,
-                "pinned": false,
-                "favorite": false,
-                "locked": false,
-                "trashed": true,
-                "trashed_at": del_at,
-                "deleted_at": del_at,
-            }));
+    let mut folders: BTreeMap<String, (usize, u64)> = BTreeMap::new();
+    for folder in storage.list_folders()? {
+        folders.entry(folder).or_default();
+    }
+    for note in local.values().filter(|n| n.calendar_backup_of.is_none()) {
+        let entry = folders.entry(note.folder.clone()).or_default();
+        entry.0 += 1;
+        entry.1 += note.raw_body.len() as u64;
+    }
+
+    Ok(SyncPreview {
+        local_path: storage.dir().to_string_lossy().into_owned(),
+        server: session.base_url.clone(),
+        items,
+        folders: folders
+            .into_iter()
+            .map(|(folder, (notes, bytes))| PreviewFolder {
+                folder,
+                notes,
+                bytes,
+            })
+            .collect(),
+        refreshed_access_token: session.refreshed_access,
+        refreshed_refresh_token: session.refreshed_refresh,
+    })
+}
+
+// ----------------------------------------------------------------------------
+// Execution
+// ----------------------------------------------------------------------------
+
+pub fn run_delta_sync(
+    storage_dir: PathBuf,
+    creds: SyncCredentials,
+    local_vault_verifier: Option<String>,
+    options: SyncOptions,
+) -> Result<SyncOutcome, String> {
+    let storage = NoteStorage::new(storage_dir)?;
+    let mut manifest = storage.load_sync_manifest();
+    if local_vault_verifier.is_some() {
+        manifest.vault_verifier = local_vault_verifier;
+    }
+
+    let mut session = Session::new(creds);
+    session.sync_vault_verifier(&mut manifest.vault_verifier);
+
+    let remote = session.pull(manifest.last_cursor.as_deref())?;
+    let local = storage.load_all_sync_records()?;
+    let plan = plan_sync(&local, &remote, &manifest, &options);
+
+    // 1. Apply what comes from the server
+    let mut pulled = 0usize;
+    let mut conflicts = 0usize;
+    let mut deleted_local = 0usize;
+    for item in &plan.incoming {
+        match &item.op {
+            Op::Download { remote, keep_local } => {
+                if let Some(mine) = keep_local {
+                    storage.save_conflict_copy(mine)?;
+                    conflicts += 1;
+                }
+                storage.upsert_from_sync(remote)?;
+                manifest
+                    .synced_versions
+                    .insert(remote.id.clone(), remote.updated_at.clone());
+                pulled += 1;
+            }
+            Op::SaveRemoteCopy { remote } => {
+                storage.save_conflict_copy(remote)?;
+                conflicts += 1;
+            }
+            Op::DeleteLocal { id, version } => {
+                storage.remove_from_sync(id)?;
+                manifest.tombstones.remove(id);
+                manifest
+                    .synced_versions
+                    .insert(id.clone(), version.clone());
+                deleted_local += 1;
+            }
+            Op::Upload { .. } | Op::UploadDeletion { .. } => {}
+        }
+    }
+    for (id, version) in &plan.acknowledged {
+        manifest
+            .synced_versions
+            .insert(id.clone(), version.clone());
+    }
+    for id in &plan.dropped_tombstones {
+        manifest.tombstones.remove(id);
+    }
+    manifest.last_cursor = plan.cursor.clone();
+    // Saved before sending, so a failed upload never repeats downloads or copies
+    storage.save_sync_manifest(&manifest)?;
+
+    // 2. Send the local changes
+    let user_id = session.creds.user_id.clone();
+    let mut payload: Vec<Value> = Vec::new();
+    let mut sent_versions: Vec<(String, String)> = Vec::new();
+    let mut sent_deletions: Vec<String> = Vec::new();
+    let mut attachments: BTreeSet<String> = BTreeSet::new();
+    for item in &plan.outgoing {
+        match &item.op {
+            Op::Upload { local } => {
+                payload.push(json!({
+                    "user_id": user_id,
+                    "id": local.id,
+                    "title": local.title,
+                    "folder": local.folder,
+                    "content": local.raw_body,
+                    "created_at": local.created_at,
+                    "updated_at": local.updated_at,
+                    "pinned": local.pinned,
+                    "favorite": local.favorite,
+                    "locked": local.locked,
+                    "trashed": local.trashed,
+                    "trashed_at": local.trashed_at,
+                    "deleted_at": Value::Null,
+                }));
+                attachments.extend(extract_attachment_ids(&local.raw_body));
+                sent_versions.push((local.id.clone(), local.updated_at.clone()));
+            }
+            Op::UploadDeletion { id, deleted_at } => {
+                payload.push(json!({
+                    "user_id": user_id,
+                    "id": id,
+                    "title": "",
+                    "folder": "",
+                    "content": "",
+                    "created_at": deleted_at,
+                    "updated_at": deleted_at,
+                    "pinned": false,
+                    "favorite": false,
+                    "locked": false,
+                    "trashed": true,
+                    "trashed_at": deleted_at,
+                    "deleted_at": deleted_at,
+                }));
+                sent_versions.push((id.clone(), deleted_at.clone()));
+                sent_deletions.push(id.clone());
+            }
+            _ => {}
         }
     }
 
-    let mut pushed = 0usize;
-    if !push_payload.is_empty() {
-        // Best-effort upload of referenced lightweight local attachments to Supabase Storage
-        // (bucket `folio-attachments`, scoped per user_id; never blocks note sync if bucket is not provisioned).
-        let mut uploaded_att = std::collections::BTreeSet::new();
-        for (id, _) in &pushed_versions {
-            if let Some(rec) = local_map.get(id) {
-                for att_id in extract_attachment_ids(&rec.raw_body) {
-                    if !uploaded_att.insert(att_id.clone()) {
-                        continue;
-                    }
-                    if let Ok(path) = storage.attachment_disk_path(&att_id) {
-                        if let Ok(bytes) = std::fs::read(&path) {
-                            let mime = crate::storage::mime_for_attachment_id(&att_id);
-                            let obj_path = format!(
-                                "/storage/v1/object/folio-attachments/{}/{}",
-                                url_encode_component(&creds.user_id),
-                                url_encode_component(&att_id)
-                            );
-                            let _ = authed_request(
-                                "POST",
-                                &obj_path,
-                                &[("Content-Type", mime), ("x-upsert", "true")],
-                                Some(&bytes),
-                                &mut creds,
-                                &mut refreshed_access,
-                                &mut refreshed_refresh,
-                            );
-                        }
-                    }
-                }
-            }
+    let pushed = payload.len();
+    if pushed > 0 {
+        // Best effort: a missing bucket never blocks the notes themselves
+        for att_id in &attachments {
+            let Ok(path) = storage.attachment_disk_path(att_id) else {
+                continue;
+            };
+            let Ok(bytes) = std::fs::read(&path) else {
+                continue;
+            };
+            let object = format!(
+                "/storage/v1/object/folio-attachments/{}/{}",
+                url_encode_component(&user_id),
+                url_encode_component(att_id)
+            );
+            let _ = session.request(
+                "POST",
+                &object,
+                &[
+                    ("Content-Type", crate::storage::mime_for_attachment_id(att_id)),
+                    ("x-upsert", "true"),
+                ],
+                Some(&bytes),
+            );
         }
 
-        let body_bytes = serde_json::to_vec(&push_payload)
+        let body = serde_json::to_vec(&payload)
             .map_err(|e| format!("Erro ao serializar lote de envio: {e}"))?;
-
-        let push_resp = authed_request(
+        let response = session.request(
             "POST",
             "/rest/v1/folio_notes?on_conflict=user_id,id",
             &[
                 ("Content-Type", "application/json"),
                 ("Prefer", "resolution=merge-duplicates,return=minimal"),
             ],
-            Some(&body_bytes),
-            &mut creds,
-            &mut refreshed_access,
-            &mut refreshed_refresh,
+            Some(&body),
         )?;
-
-        if !(200..300).contains(&push_resp.status) {
-            return Err(extract_supabase_error(&push_resp.body, push_resp.status));
+        if !(200..300).contains(&response.status) {
+            return Err(extract_supabase_error(&response.body, response.status));
         }
-
-        pushed = push_payload.len();
-        for (id, ver) in pushed_versions {
-            if max_remote_cursor.as_ref().is_none_or(|c| &ver > c) {
-                max_remote_cursor = Some(ver.clone());
-            }
-            manifest.synced_versions.insert(id, ver);
+        manifest.synced_versions.extend(sent_versions);
+        for id in sent_deletions {
+            manifest.tombstones.remove(&id);
         }
-        for (del_id, del_at) in tombstones_snapshot {
-            manifest.tombstones.remove(&del_id);
-            manifest.synced_versions.insert(del_id, del_at);
-        }
+        storage.save_sync_manifest(&manifest)?;
     }
 
-    manifest.last_cursor = max_remote_cursor;
-    storage.save_sync_manifest(&manifest)?;
-
-    let synced_at = Utc::now().to_rfc3339();
     Ok(SyncOutcome {
         pulled,
         pushed,
         conflicts,
         deleted_local,
-        synced_at,
-        refreshed_access_token: refreshed_access,
-        refreshed_refresh_token: refreshed_refresh,
+        synced_at: Utc::now().to_rfc3339(),
+        refreshed_access_token: session.refreshed_access,
+        refreshed_refresh_token: session.refreshed_refresh,
         remote_vault_verifier: manifest.vault_verifier,
     })
 }
@@ -1050,16 +1123,6 @@ fn extract_attachment_ids(body: &str) -> Vec<String> {
         rest = &after[end..];
     }
     ids
-}
-
-fn records_equivalent(a: &SyncNoteRecord, b: &SyncNoteRecord) -> bool {
-    a.title == b.title
-        && a.folder == b.folder
-        && a.raw_body == b.raw_body
-        && a.pinned == b.pinned
-        && a.favorite == b.favorite
-        && a.locked == b.locked
-        && a.trashed == b.trashed
 }
 
 #[cfg(test)]

@@ -1,9 +1,9 @@
 [package]
-name = "folio"
-version = "0.1.0"
+name = "vinco"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/enzohermes/folio"
+repository = "https://github.com/enzohermes/vinco"
 description = "Aplicativo nativo e ultraleve de anotações rápidas para Windows em Rust"
 
 [dependencies]

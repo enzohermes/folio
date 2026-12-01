@@ -3,6 +3,8 @@
 **/*.rs.bk
 /folio.exe
 /folio.exe.WebView2/
+/vinco.exe
+/vinco.exe.WebView2/
 /folio.ico
 /node_modules/
 

@@ -1,4 +1,4 @@
-name: Build Folio Windows
+name: Build Vinco Windows
 
 on:
   push:
@@ -24,9 +24,9 @@ jobs:
       - name: Build release binary
         run: cargo build --release
 
-      - name: Upload folio.exe artifact
+      - name: Upload vinco.exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: folio-windows-x64
-          path: target/release/folio.exe
+          name: vinco-windows-x64
+          path: target/release/vinco.exe
           if-no-files-found: error

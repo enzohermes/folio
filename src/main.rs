@@ -6,6 +6,7 @@ mod hotkey;
 mod mcp;
 mod storage;
 mod sync;
+mod sync_plan;
 mod tray;
 mod win_native;
 
@@ -19,7 +20,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use storage::NoteStorage;
-use sync::{SyncCredentials, SyncOutcome};
+use sync::{SyncCredentials, SyncOutcome, SyncPreview};
+use sync_plan::SyncOptions;
 use tao::dpi::{LogicalPosition, LogicalSize};
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
@@ -32,7 +34,7 @@ use wry::WebViewBuilder;
 #[cfg(windows)]
 use tao::platform::windows::WindowExtWindows;
 
-const WINDOW_TITLE: &str = "Folio";
+const WINDOW_TITLE: &str = "Vinco";
 
 const INDEX_HTML: &str = include_str!("../ui/index.html");
 const STYLES_CSS: &str = include_str!("../ui/styles.css");
@@ -54,6 +56,10 @@ enum UserEvent {
     SyncCompleted {
         manual_ipc_id: Option<u64>,
         result: Result<SyncOutcome, String>,
+    },
+    SyncPreviewed {
+        ipc_id: u64,
+        result: Result<SyncPreview, String>,
     },
     AsyncIpcResult {
         id: u64,
@@ -214,7 +220,43 @@ impl AppState {
 
     /// Spawns a non-blocking background thread to execute delta sync via native WinHTTP.
     /// Returns `false` if not logged in or if a sync is already in flight.
-    fn spawn_sync_now(&mut self, manual_ipc_id: Option<u64>, webview: Option<&wry::WebView>) -> bool {
+    /// The folder choice saved by the "Sincronizar" dialog, both directions.
+    fn saved_sync_options(&self) -> SyncOptions {
+        SyncOptions {
+            excluded_folders: self.config.sync_excluded_folders.iter().cloned().collect(),
+            ..SyncOptions::default()
+        }
+    }
+
+    /// Reads what a sync would move, in a background thread.
+    fn spawn_sync_preview(&mut self, ipc_id: u64) -> bool {
+        let Some(creds) = self.sync_credentials() else {
+            return false;
+        };
+        if self
+            .sync_in_flight
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
+            return false;
+        }
+        let storage_dir = self.storage.dir().to_path_buf();
+        let proxy = self.proxy.clone();
+        let in_flight = self.sync_in_flight.clone();
+        std::thread::spawn(move || {
+            let result = sync::preview_sync(storage_dir, creds);
+            in_flight.store(false, Ordering::SeqCst);
+            let _ = proxy.send_event(UserEvent::SyncPreviewed { ipc_id, result });
+        });
+        true
+    }
+
+    fn spawn_sync_now(
+        &mut self,
+        manual_ipc_id: Option<u64>,
+        webview: Option<&wry::WebView>,
+        options: SyncOptions,
+    ) -> bool {
         let Some(creds) = self.sync_credentials() else {
             return false;
         };
@@ -238,7 +280,7 @@ impl AppState {
         let in_flight = self.sync_in_flight.clone();
 
         std::thread::spawn(move || {
-            let result = sync::run_delta_sync(storage_dir, creds, local_verifier);
+            let result = sync::run_delta_sync(storage_dir, creds, local_verifier, options);
             in_flight.store(false, Ordering::SeqCst);
             let _ = proxy.send_event(UserEvent::SyncCompleted {
                 manual_ipc_id,
@@ -299,7 +341,7 @@ impl AppState {
         let parsed = hotkey::parse_hotkey(raw)?;
         if let Some(other) = self.active_hotkey {
             if other.id() == parsed.hotkey.id() {
-                return Err("Esse atalho já está atribuído à abertura do Folio. Escolha outra combinação.".to_string());
+                return Err("Esse atalho já está atribuído à abertura do Vinco. Escolha outra combinação.".to_string());
             }
         }
         let manager = self
@@ -476,6 +518,10 @@ fn main() {
     }
     state.sync_custom_global_hotkeys();
     state.rebuild_tray();
+    // Points the Windows startup entry at this executable, even after a rename
+    if state.config.launch_at_startup {
+        let _ = win_native::set_launch_at_startup(true, state.config.start_minimized);
+    }
 
     let start_hidden = launch_minimized_arg || state.config.start_minimized;
     let initial_dark = state.resolved_dark();
@@ -552,7 +598,8 @@ fn main() {
                 if !start_hidden {
                     summon_window(&window, &webview, &mut state);
                 } else if state.config.sync_auto && state.config.is_sync_logged_in() {
-                    let _ = state.spawn_sync_now(None, None);
+                    let options = state.saved_sync_options();
+                    let _ = state.spawn_sync_now(None, None, options);
                 }
             }
             Event::UserEvent(user_event) => match user_event {
@@ -686,11 +733,28 @@ fn main() {
                         && state.config.sync_auto
                         && state.config.is_sync_logged_in()
                     {
-                        let _ = state.spawn_sync_now(None, Some(&webview));
+                        let options = state.saved_sync_options();
+                        let _ = state.spawn_sync_now(None, Some(&webview), options);
                     }
                 }
                 UserEvent::AsyncIpcResult { id, result } => {
                     send_ipc_response(&webview, id, result);
+                }
+                UserEvent::SyncPreviewed { ipc_id, result } => {
+                    let response = result.and_then(|preview| {
+                        // A renewed session must be kept even if nothing is synced
+                        if let Some(access) = preview.refreshed_access_token.clone() {
+                            state.config.sync_access_token = Some(access);
+                            if let Some(refresh) = preview.refreshed_refresh_token.clone() {
+                                state.config.sync_refresh_token = Some(refresh);
+                            }
+                            let _ = state.config.save();
+                        }
+                        let mut value = serde_json::to_value(&preview).map_err(|e| e.to_string())?;
+                        value["excluded_folders"] = json!(state.config.sync_excluded_folders);
+                        Ok(value)
+                    });
+                    send_ipc_response(&webview, ipc_id, response);
                 }
                 UserEvent::SyncCompleted {
                     manual_ipc_id,
@@ -899,7 +963,8 @@ fn summon_window(window: &Window, webview: &wry::WebView, state: &mut AppState) 
             .last_sync_attempt
             .is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(20));
         if should_pull || state.sync_dirty {
-            let _ = state.spawn_sync_now(None, Some(webview));
+            let options = state.saved_sync_options();
+            let _ = state.spawn_sync_now(None, Some(webview), options);
         }
     }
 }
@@ -1221,7 +1286,7 @@ fn handle_ipc(
             let system = payload
                 .get("system")
                 .and_then(|v| v.as_str())
-                .unwrap_or("Você é um assistente de escrita integrado ao Folio. Responda em português de forma clara, direta e em Markdown limpo.")
+                .unwrap_or("Você é um assistente de escrita integrado ao Vinco. Responda em português de forma clara, direta e em Markdown limpo.")
                 .to_string();
             let provider = state.config.ai_provider.clone();
             let api_key = state.config.ai_api_key.clone();
@@ -1256,6 +1321,24 @@ fn handle_ipc(
         _ => {}
     }
 
+    // What a sync would move, read before the person confirms it
+    if req.cmd == "sync_preview" {
+        if !state.config.is_sync_logged_in() {
+            send_ipc_response(
+                webview,
+                id,
+                Err("Faça login em uma conta primeiro para sincronizar na nuvem.".to_string()),
+            );
+        } else if !state.spawn_sync_preview(id) {
+            send_ipc_response(
+                webview,
+                id,
+                Err("Uma sincronização já está em andamento.".to_string()),
+            );
+        }
+        return false;
+    }
+
     // Async non-blocking manual sync command
     if req.cmd == "sync_now" {
         if !state.config.is_sync_logged_in() {
@@ -1266,7 +1349,17 @@ fn handle_ipc(
             );
             return false;
         }
-        if !state.spawn_sync_now(Some(id), Some(webview)) {
+        if let Some(list) = payload.get("excluded_folders").and_then(|v| v.as_array()) {
+            state.config.sync_excluded_folders = list
+                .iter()
+                .filter_map(|v| v.as_str().map(str::to_string))
+                .collect();
+            let _ = state.config.save();
+        }
+        let mut options = state.saved_sync_options();
+        options.send = payload.get("send").and_then(|v| v.as_bool()).unwrap_or(true);
+        options.receive = payload.get("receive").and_then(|v| v.as_bool()).unwrap_or(true);
+        if !state.spawn_sync_now(Some(id), Some(webview), options) {
             send_ipc_response(
                 webview,
                 id,
@@ -1900,7 +1993,7 @@ fn dispatch_ipc(
             let system = payload
                 .get("system")
                 .and_then(|v| v.as_str())
-                .unwrap_or("Você é um assistente de escrita integrado ao Folio. Responda em português de forma clara, direta e em Markdown limpo.");
+                .unwrap_or("Você é um assistente de escrita integrado ao Vinco. Responda em português de forma clara, direta e em Markdown limpo.");
             let prompt = str_field(&payload, "prompt")?;
             let reply = mcp::run_ai_prompt(
                 &state.config.ai_provider,
@@ -1986,7 +2079,7 @@ fn dispatch_ipc(
         "pick_storage_dir" => {
             state.modal_dialog_open = true;
             let chosen = rfd::FileDialog::new()
-                .set_title("Escolher pasta local para notas do Folio")
+                .set_title("Escolher pasta local para notas do Vinco")
                 .set_directory(state.storage.dir())
                 .pick_folder();
             state.modal_dialog_open = false;
@@ -2052,7 +2145,7 @@ fn dispatch_ipc(
             let today = chrono::Local::now().format("%Y-%m-%d");
             state.modal_dialog_open = true;
             let dest = rfd::FileDialog::new()
-                .set_title("Exportar backup local do Folio")
+                .set_title("Exportar backup local do Vinco")
                 .set_file_name(format!("folio-backup-{today}.json"))
                 .add_filter("JSON", &["json"])
                 .save_file();
@@ -2205,7 +2298,8 @@ fn dispatch_ipc(
             state.config.clamp_values();
             state.config.save()?;
 
-            let _ = state.spawn_sync_now(None, Some(webview));
+            let options = state.saved_sync_options();
+            let _ = state.spawn_sync_now(None, Some(webview), options);
             Ok(json!({ "config": state.public_config() }))
         }
         "sync_signup" => {
@@ -2240,7 +2334,8 @@ fn dispatch_ipc(
             state.config.clamp_values();
             state.config.save()?;
 
-            let _ = state.spawn_sync_now(None, Some(webview));
+            let options = state.saved_sync_options();
+            let _ = state.spawn_sync_now(None, Some(webview), options);
             Ok(json!({ "config": state.public_config() }))
         }
         "sync_logout" => {

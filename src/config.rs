@@ -217,6 +217,8 @@ pub struct AppConfig {
     pub sync_access_token: Option<String>,
     pub sync_refresh_token: Option<String>,
     pub sync_auto: bool,
+    /// Folders the person chose to keep out of the sync ("" is the root).
+    pub sync_excluded_folders: Vec<String>,
     pub last_sync_at: Option<String>,
     pub window_width: u32,
     pub window_height: u32,
@@ -306,6 +308,7 @@ impl Default for AppConfig {
             sync_access_token: None,
             sync_refresh_token: None,
             sync_auto: true,
+            sync_excluded_folders: Vec::new(),
             last_sync_at: None,
             window_width: 1020,
             window_height: 700,
@@ -316,10 +319,26 @@ impl Default for AppConfig {
     }
 }
 
+/// The app's previous name, still found on computers that used it.
+const LEGACY_NAME: &str = "Folio";
+
+fn config_base() -> PathBuf {
+    dirs::config_dir().unwrap_or_else(|| PathBuf::from("."))
+}
+
 pub fn config_dir() -> PathBuf {
-    dirs::config_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("Folio")
+    config_base().join("Vinco")
+}
+
+/// Copies the settings saved under the previous name, once. Nothing is removed.
+fn adopt_settings(old: &std::path::Path, new: &std::path::Path) {
+    if new.exists() || !old.is_file() {
+        return;
+    }
+    if let Some(parent) = new.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::copy(old, new);
 }
 
 pub fn config_file_path() -> PathBuf {
@@ -327,15 +346,27 @@ pub fn config_file_path() -> PathBuf {
 }
 
 pub fn default_storage_dir() -> PathBuf {
-    dirs::document_dir()
+    let documents = dirs::document_dir()
         .or_else(dirs::home_dir)
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("Folio")
+        .unwrap_or_else(|| PathBuf::from("."));
+    preferred_notes_dir(&documents)
+}
+
+/// Keeps using the previous notes folder when it is the only one there.
+fn preferred_notes_dir(documents: &std::path::Path) -> PathBuf {
+    let current = documents.join("Vinco");
+    let legacy = documents.join(LEGACY_NAME);
+    if !current.exists() && legacy.is_dir() {
+        legacy
+    } else {
+        current
+    }
 }
 
 impl AppConfig {
     pub fn load() -> Self {
         let path = config_file_path();
+        adopt_settings(&config_base().join(LEGACY_NAME).join("config.json"), &path);
         if let Ok(raw) = fs::read_to_string(&path) {
             if let Ok(mut cfg) = serde_json::from_str::<AppConfig>(&raw) {
                 cfg.clamp_values();
@@ -607,6 +638,7 @@ pub struct PublicConfig {
     pub sync_email: Option<String>,
     pub sync_display_name: Option<String>,
     pub sync_auto: bool,
+    pub sync_excluded_folders: Vec<String>,
     pub last_sync_at: Option<String>,
     pub resolved_dark: bool,
     pub hotkey_active: bool,
@@ -709,6 +741,7 @@ impl PublicConfig {
             sync_email: cfg.sync_email.clone(),
             sync_display_name: cfg.sync_display_name.clone(),
             sync_auto: cfg.sync_auto,
+            sync_excluded_folders: cfg.sync_excluded_folders.clone(),
             last_sync_at: cfg.last_sync_at.clone(),
             resolved_dark,
             hotkey_active,
@@ -733,7 +766,7 @@ pub fn atomic_write_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
         target
             .file_name()
             .and_then(|n| n.to_str())
-            .unwrap_or("folio"),
+            .unwrap_or("vinco"),
         uuid::Uuid::new_v4().simple()
     );
     let tmp_path = parent.join(tmp_name);
@@ -768,4 +801,28 @@ pub fn atomic_write_bytes(target: &Path, bytes: &[u8]) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn previous_name_data_is_kept() {
+        let root = std::env::temp_dir().join(format!("vinco-test-{}", uuid::Uuid::new_v4()));
+        let documents = root.join("documents");
+        assert_eq!(super::preferred_notes_dir(&documents), documents.join("Vinco"));
+        std::fs::create_dir_all(documents.join("Folio")).unwrap();
+        assert_eq!(super::preferred_notes_dir(&documents), documents.join("Folio"));
+
+        let old = root.join("Folio").join("config.json");
+        let new = root.join("Vinco").join("config.json");
+        std::fs::create_dir_all(old.parent().unwrap()).unwrap();
+        std::fs::write(&old, "old").unwrap();
+        super::adopt_settings(&old, &new);
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "old");
+        std::fs::write(&old, "changed").unwrap();
+        super::adopt_settings(&old, &new);
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "old");
+        assert!(old.exists());
+        let _ = std::fs::remove_dir_all(root);
+    }
 }

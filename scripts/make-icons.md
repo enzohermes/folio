@@ -1,16 +1,17 @@
 # Ícones
 
-Todos os ícones saem de `assets/folio.ico`:
+Todos os ícones saem de `assets/icon.svg`:
 
 | Arquivo | Uso |
 | --- | --- |
-| `assets/folio.res` | ícone gravado no `folio.exe` (ligado pelo `build.rs`) |
+| `assets/vinco.ico` | instalador |
+| `assets/vinco.res` | ícone gravado no `vinco.exe` (ligado pelo `build.rs`) |
 | `assets/icon-32.rgba` | bandeja e título da janela |
 | `assets/icon-256.rgba` | barra de tarefas |
-| `ui/app-icon-180.png`, `ui/app-icon-192.png` | iPhone / PWA |
+| `ui/app-icon-180.png`, `-192.png`, `-512.png` | iPhone / PWA |
 | `docs/images/logo.png` | README |
 
-Para trocar a logo, substitua `assets/folio.ico` (entradas PNG de 16 a 256 px) e rode:
+Para trocar a logo, edite `assets/icon.svg` e rode:
 
 ```bash
 npm install --no-save playwright-core

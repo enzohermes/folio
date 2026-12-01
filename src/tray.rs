@@ -7,7 +7,7 @@ pub const MENU_NEW_NOTE: &str = "folio_new_note";
 pub const MENU_SETTINGS: &str = "folio_settings";
 pub const MENU_QUIT: &str = "folio_quit";
 
-// Pixels generated from assets/folio.ico by scripts/make-icons.mjs
+// Pixels generated from assets/icon.svg by scripts/make-icons.mjs
 const ICON_32: &[u8] = include_bytes!("../assets/icon-32.rgba");
 const ICON_256: &[u8] = include_bytes!("../assets/icon-256.rgba");
 
@@ -25,13 +25,13 @@ pub fn build_tray(hotkey_label: &str) -> Result<TrayIcon, String> {
     let menu = Menu::new();
     let item_show = MenuItem::with_id(
         MENU_SHOW,
-        format!("Abrir Folio ({hotkey_label})"),
+        format!("Abrir Vinco ({hotkey_label})"),
         true,
         None,
     );
     let item_new = MenuItem::with_id(MENU_NEW_NOTE, "Nova Nota Rápida", true, None);
     let item_settings = MenuItem::with_id(MENU_SETTINGS, "Configurações…", true, None);
-    let item_quit = MenuItem::with_id(MENU_QUIT, "Sair do Folio", true, None);
+    let item_quit = MenuItem::with_id(MENU_QUIT, "Sair do Vinco", true, None);
 
     let _ = menu.append(&item_show);
     let _ = menu.append(&item_new);
@@ -45,7 +45,7 @@ pub fn build_tray(hotkey_label: &str) -> Result<TrayIcon, String> {
 
     TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_tooltip(format!("Folio — {hotkey_label}"))
+        .with_tooltip(format!("Vinco — {hotkey_label}"))
         .with_icon(icon)
         .build()
         .map_err(|e| format!("Falha ao registrar ícone na bandeja do Windows: {e}"))

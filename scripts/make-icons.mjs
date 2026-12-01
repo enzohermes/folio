@@ -1,4 +1,4 @@
-// Derives every Folio icon from assets/folio.ico. Needs playwright-core and Microsoft Edge.
+// Derives every Folio icon from assets/icon.svg. Needs playwright-core and Microsoft Edge.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,22 +6,16 @@ import { chromium } from "playwright-core";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const at = (p) => path.join(root, p);
-const ico = fs.readFileSync(at("assets/folio.ico"));
-
-// The .ico entries, each one a PNG
-const entries = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => {
-  const o = 6 + i * 16;
-  const offset = ico.readUInt32LE(o + 12);
-  return { size: ico[o] || 256, png: ico.subarray(offset, offset + ico.readUInt32LE(o + 8)) };
-});
-const largest = entries.reduce((a, b) => (b.size > a.size ? b : a));
+const svg = fs.readFileSync(at("assets/icon.svg"));
+const SIZES = [16, 24, 32, 48, 64, 128, 256];
 
 const browser = await chromium.launch({ channel: "msedge" });
 const page = await browser.newPage();
-async function render(png, size) {
+// Rasterised straight from the vector at each size, so small icons stay crisp
+async function render(size) {
   const out = await page.evaluate(
     async ({ src, size }) => {
-      const img = new Image();
+      const img = new Image(size, size);
       img.src = src;
       await img.decode();
       const canvas = new OffscreenCanvas(size, size);
@@ -32,16 +26,17 @@ async function render(png, size) {
       const bytes = new Uint8Array(await (await canvas.convertToBlob({ type: "image/png" })).arrayBuffer());
       return { rgba: Array.from(rgba), png: Array.from(bytes) };
     },
-    { src: `data:image/png;base64,${png.toString("base64")}`, size },
+    { src: `data:image/svg+xml;base64,${svg.toString("base64")}`, size },
   );
   return { rgba: Buffer.from(out.rgba), png: Buffer.from(out.png) };
 }
-const exact = (size) => entries.find((e) => e.size === size)?.png ?? largest.png;
+const rendered = new Map();
+for (const size of SIZES) rendered.set(size, await render(size));
 
 fs.mkdirSync(at("docs/images"), { recursive: true });
-for (const size of [32, 256]) fs.writeFileSync(at(`assets/icon-${size}.rgba`), (await render(exact(size), size)).rgba);
-for (const size of [180, 192]) fs.writeFileSync(at(`ui/app-icon-${size}.png`), (await render(largest.png, size)).png);
-fs.writeFileSync(at("docs/images/logo.png"), largest.png);
+for (const size of [32, 256]) fs.writeFileSync(at(`assets/icon-${size}.rgba`), rendered.get(size).rgba);
+for (const size of [180, 192, 512]) fs.writeFileSync(at(`ui/app-icon-${size}.png`), (await render(size)).png);
+fs.writeFileSync(at("docs/images/logo.png"), rendered.get(256).png);
 
 // Windows resource file: one RT_ICON per size plus the RT_GROUP_ICON that lists them.
 // Sizes below 256 are stored as classic bitmaps, which every Windows tool reads.
@@ -82,9 +77,9 @@ function resource(type, id, data) {
 }
 
 const images = [];
-for (const entry of entries) {
-  const data = entry.size >= 256 ? entry.png : bitmap((await render(entry.png, entry.size)).rgba, entry.size);
-  images.push({ size: entry.size, data });
+for (const size of SIZES) {
+  const { png, rgba } = rendered.get(size);
+  images.push({ size, data: size >= 256 ? png : bitmap(rgba, size) });
 }
 const group = Buffer.alloc(6 + images.length * 14);
 group.writeUInt16LE(1, 2);
@@ -98,9 +93,27 @@ images.forEach(({ size, data }, i) => {
   group.writeUInt32LE(data.length, o + 8);
   group.writeUInt16LE(i + 1, o + 12);
 });
+// assets/vinco.ico (installer): the same images behind a 16-byte directory each
+const head = Buffer.alloc(6 + SIZES.length * 16);
+head.writeUInt16LE(1, 2);
+head.writeUInt16LE(SIZES.length, 4);
+let offset = head.length;
+SIZES.forEach((size, i) => {
+  const o = 6 + i * 16;
+  const { data } = images[i];
+  head[o] = size % 256;
+  head[o + 1] = size % 256;
+  head.writeUInt16LE(1, o + 4);
+  head.writeUInt16LE(32, o + 6);
+  head.writeUInt32LE(data.length, o + 8);
+  head.writeUInt32LE(offset, o + 12);
+  offset += data.length;
+});
+fs.writeFileSync(at("assets/vinco.ico"), Buffer.concat([head, ...images.map((img) => img.data)]));
+
 const empty = resource(0, 0, Buffer.alloc(0));
 fs.writeFileSync(
-  at("assets/folio.res"),
+  at("assets/vinco.res"),
   Buffer.concat([empty, ...images.map((img, i) => resource(3, i + 1, img.data)), resource(14, 1, group)]),
 );
 await browser.close();

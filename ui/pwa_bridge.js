@@ -1,5 +1,5 @@
 // ============================================================================
-// Folio Mobile / iPhone PWA Local-First + Cloud Delta Sync Bridge
+// Vinco Mobile / iPhone PWA Local-First + Cloud Delta Sync Bridge
 // Activated automatically only when running in a web browser / iOS Home Screen
 // (when native Windows WebView2 `window.ipc` is not present).
 // Byte-for-byte compatible with `src/crypto.rs`, `src/storage.rs` & `src/sync.rs`.
@@ -242,6 +242,7 @@ function loadConfig() {
     sync_access_token: null,
     sync_refresh_token: null,
     sync_auto: true,
+    sync_excluded_folders: [],
     last_sync_at: null,
     ...stored,
   };
@@ -269,7 +270,7 @@ function loadRawNotes() {
   const welcome = [
     {
       id: genId(),
-      title: "Bem-vindo ao Folio Mobile",
+      title: "Bem-vindo ao Vinco Mobile",
       folder: "",
       created_at: now,
       updated_at: now,
@@ -279,7 +280,7 @@ function loadRawNotes() {
       trashed: false,
       trashed_at: null,
       raw_body:
-        "Use o Folio no iPhone ou no computador.\n\n- **Sem conta**: suas notas ficam salvas localmente neste aparelho com zero uso de rede.\n- **Com conta**: entre na sua conta em **Configurações › Conta** para sincronizar notas e cofre AES-256-GCM entre seus PCs e o iPhone.",
+        "Use o Vinco no iPhone ou no computador.\n\n- **Sem conta**: suas notas ficam salvas localmente neste aparelho com zero uso de rede.\n- **Com conta**: entre na sua conta em **Configurações › Conta** para sincronizar notas e cofre AES-256-GCM entre seus PCs e o iPhone.",
     },
   ];
   saveRawNotes(welcome);
@@ -473,231 +474,376 @@ function schedulePwaAutoSync() {
   }, 2400);
 }
 
-async function runPwaDeltaSync() {
+// ============================================================================
+// Delta sync. planSync mirrors src/sync_plan.rs: change both together.
+// ============================================================================
+
+const SYNC_PAGE_SIZE = 1000;
+
+/** Microseconds since the epoch; the server rounds and rewrites offsets. */
+function instant(ts) {
+  const m = /^(.*T\d\d:\d\d:\d\d)(?:\.(\d+))?(.*)$/.exec(ts || "");
+  if (!m) return null;
+  const whole = Date.parse(m[1] + (m[3] || "Z"));
+  return Number.isNaN(whole) ? null : whole * 1000 + Math.round(Number(`0.${m[2] || 0}`) * 1e6);
+}
+
+function sameInstant(a, b) {
+  const x = instant(a);
+  const y = instant(b);
+  return x === null || y === null ? a === b : Math.abs(x - y) <= 1;
+}
+
+function newer(a, b) {
+  if (sameInstant(a, b)) return false;
+  const x = instant(a);
+  const y = instant(b);
+  return x === null || y === null ? a > b : x > y;
+}
+
+function recordsEquivalent(a, b) {
+  return (
+    a.title === b.title &&
+    (a.folder || "") === b.folder &&
+    (a.raw_body || "") === b.raw_body &&
+    ["pinned", "favorite", "locked", "trashed"].every((k) => Boolean(a[k]) === b[k])
+  );
+}
+
+/** Decides what a sync has to do. "rows" must be ordered by updated_at. */
+export function planSync(local, rows, manifest, options) {
+  const excluded = new Set(options.excluded || []);
+  const includes = (folder) => !excluded.has(folder || "");
+  const plan = {
+    incoming: [],
+    outgoing: [],
+    acknowledged: new Map(),
+    droppedTombstones: new Set(),
+    cursor: manifest.last_cursor,
+  };
+  const held = new Set(); // server change left unapplied: sending would overwrite it
+  const replaced = new Set();
+
+  for (const row of rows) {
+    const { deleted_at: deletedAt, ...r } = row;
+    const { id, updated_at: version } = r;
+    const base = manifest.synced_versions[id];
+    const remoteChanged = base === undefined || !sameInstant(base, version);
+    const mine = local.get(id);
+    let applied = true;
+
+    if (deletedAt) {
+      if (mine && !newer(mine.updated_at, deletedAt)) {
+        if (options.receive && includes(mine.folder)) {
+          plan.incoming.push({ kind: "deleted", op: "deleteLocal", id, version });
+          replaced.add(id);
+        } else applied = false;
+      } else {
+        plan.acknowledged.set(id, version);
+        plan.droppedTombstones.add(id);
+      }
+    } else if (manifest.tombstones[id] && newer(manifest.tombstones[id], version)) {
+      // Deleted here after this version: the deletion is sent below
+    } else if (mine) {
+      const localChanged = base === undefined || !sameInstant(base, mine.updated_at);
+      if (recordsEquivalent(mine, r)) {
+        plan.acknowledged.set(id, version);
+      } else if (remoteChanged) {
+        const allowed = options.receive && includes(r.folder) && includes(mine.folder);
+        const textDiffers = (mine.raw_body || "") !== r.raw_body;
+        if (!allowed) applied = false;
+        else if (!localChanged || !newer(mine.updated_at, version)) {
+          const conflict = localChanged && textDiffers;
+          plan.incoming.push({
+            kind: conflict ? "conflict" : "changed",
+            op: "download",
+            id,
+            remote: r,
+            keepLocal: conflict ? mine : null,
+          });
+          replaced.add(id);
+        } else {
+          if (textDiffers) plan.incoming.push({ kind: "conflict", op: "saveRemoteCopy", id, remote: r });
+          plan.acknowledged.set(id, version);
+        }
+      }
+    } else if (options.receive && includes(r.folder)) {
+      plan.incoming.push({ kind: "new", op: "download", id, remote: r, keepLocal: null });
+      plan.droppedTombstones.add(id);
+      replaced.add(id);
+    } else applied = false;
+
+    if (!applied) held.add(id);
+    // The cursor never passes a change that was not applied, so it comes back later
+    if (!held.size && (!plan.cursor || newer(version, plan.cursor))) plan.cursor = version;
+  }
+
+  if (!options.send) return plan;
+
+  for (const [id, note] of local) {
+    // Calendar copies stay local, otherwise every device would duplicate them
+    if (note.calendar_backup_of || held.has(id) || replaced.has(id)) continue;
+    const base = plan.acknowledged.get(id) ?? manifest.synced_versions[id];
+    if ((base !== undefined && sameInstant(base, note.updated_at)) || !includes(note.folder)) continue;
+    plan.outgoing.push({ kind: base === undefined ? "new" : "changed", op: "upload", id, local: note });
+  }
+  for (const [id, deletedAt] of Object.entries(manifest.tombstones)) {
+    if (local.has(id) || held.has(id) || plan.droppedTombstones.has(id)) continue;
+    plan.outgoing.push({ kind: "deleted", op: "uploadDeletion", id, deletedAt });
+  }
+  return plan;
+}
+
+function openSyncSession() {
   const cfg = loadConfig();
   if (!cfg.sync_logged_in) {
     throw new Error("Faça login em uma conta primeiro para sincronizar.");
   }
-  window.__folioEvent?.({ event: "sync-state", data: { status: "syncing" } });
-
   const baseUrl = cfg.sync_url.replace(/\/+$/, "");
-  const manifest = loadSyncManifest();
 
-  const authedFetch = async (path, opts = {}) => {
-    const doReq = (token) =>
+  const request = async (path, opts = {}) => {
+    const send = () =>
       fetch(`${baseUrl}${path}`, {
         ...opts,
         headers: {
           apikey: cfg.sync_anon_key,
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${cfg.sync_access_token}`,
           ...(opts.headers || {}),
         },
       });
-    let res = await doReq(cfg.sync_access_token);
+    let res = await send();
     if (res.status === 401 && cfg.sync_refresh_token) {
-      const refRes = await fetch(`${baseUrl}/auth/v1/token?grant_type=refresh_token`, {
+      const renewed = await fetch(`${baseUrl}/auth/v1/token?grant_type=refresh_token`, {
         method: "POST",
         headers: { apikey: cfg.sync_anon_key, "Content-Type": "application/json" },
         body: JSON.stringify({ refresh_token: cfg.sync_refresh_token }),
       });
-      if (!refRes.ok) throw new Error("Sessão expirada. Entre novamente na sua conta.");
-      const refJson = await refRes.json();
-      cfg.sync_access_token = refJson.access_token;
-      if (refJson.refresh_token) cfg.sync_refresh_token = refJson.refresh_token;
-      saveConfig(cfg);
-      res = await doReq(cfg.sync_access_token);
+      if (!renewed.ok) throw new Error("Sessão expirada. Entre novamente na sua conta.");
+      const session = await renewed.json();
+      // Re-read so settings changed during the request are not overwritten
+      const latest = loadConfig();
+      cfg.sync_access_token = latest.sync_access_token = session.access_token;
+      cfg.sync_refresh_token = latest.sync_refresh_token = session.refresh_token || cfg.sync_refresh_token;
+      saveConfig(latest);
+      res = await send();
     }
     return res;
   };
 
-  try {
-    // 1. Sync vault verifier via folio_profiles
-    try {
-      const profRes = await authedFetch(
-        `/rest/v1/folio_profiles?user_id=eq.${encodeURIComponent(cfg.sync_user_id)}&select=user_id,vault_verifier`
-      );
-      if (profRes.ok) {
-        const rows = await profRes.json();
-        const remoteVerifier = rows?.[0]?.vault_verifier;
-        if (remoteVerifier && !cfg.vault_verifier) {
-          cfg.vault_verifier = remoteVerifier;
-          saveConfig(cfg);
-        } else if (cfg.vault_verifier && cfg.vault_verifier !== remoteVerifier) {
-          await authedFetch(`/rest/v1/folio_profiles?on_conflict=user_id`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Prefer: "resolution=merge-duplicates,return=minimal",
-            },
-            body: JSON.stringify({
-              user_id: cfg.sync_user_id,
-              vault_verifier: cfg.vault_verifier,
-              updated_at: new Date().toISOString(),
-            }),
-          });
-        }
-      }
-    } catch {}
-
-    // 2. Pull remote delta
-    let q = `/rest/v1/folio_notes?user_id=eq.${encodeURIComponent(cfg.sync_user_id)}&select=*&order=updated_at.asc`;
-    if (manifest.last_cursor) {
-      q += `&updated_at=gt.${encodeURIComponent(manifest.last_cursor)}`;
+  const pull = async (cursor) => {
+    let query = `/rest/v1/folio_notes?user_id=eq.${encodeURIComponent(cfg.sync_user_id)}&select=id,title,folder,content,created_at,updated_at,pinned,favorite,locked,trashed,trashed_at,deleted_at&order=updated_at.asc,id.asc`;
+    if (cursor) query += `&updated_at=gt.${encodeURIComponent(cursor)}`;
+    const rows = [];
+    for (;;) {
+      const res = await request(`${query}&limit=${SYNC_PAGE_SIZE}&offset=${rows.length}`);
+      if (!res.ok) throw new Error(`Erro ao buscar notas da nuvem (HTTP ${res.status}).`);
+      const page = await res.json();
+      rows.push(...page);
+      if (page.length < SYNC_PAGE_SIZE) break;
     }
-    const pullRes = await authedFetch(q);
-    if (!pullRes.ok) throw new Error(`Erro ao buscar notas da nuvem (HTTP ${pullRes.status}).`);
-    const remoteRows = await pullRes.json();
+    return rows.map((r) => ({
+      id: r.id,
+      title: r.title || "",
+      folder: r.folder || "",
+      created_at: r.created_at,
+      updated_at: r.updated_at,
+      pinned: Boolean(r.pinned),
+      favorite: Boolean(r.favorite),
+      locked: Boolean(r.locked),
+      trashed: Boolean(r.trashed),
+      trashed_at: r.trashed_at || null,
+      raw_body: r.content || "",
+      deleted_at: r.deleted_at || null,
+    }));
+  };
 
-    const localNotes = loadRawNotes();
-    const byId = new Map(localNotes.map((n) => [n.id, n]));
+  return { cfg, baseUrl, request, pull };
+}
+
+async function syncVaultVerifier({ cfg, request }) {
+  try {
+    const res = await request(
+      `/rest/v1/folio_profiles?user_id=eq.${encodeURIComponent(cfg.sync_user_id)}&select=user_id,vault_verifier`
+    );
+    if (!res.ok) return;
+    const remote = (await res.json())?.[0]?.vault_verifier;
+    const latest = loadConfig();
+    if (remote && !latest.vault_verifier) {
+      latest.vault_verifier = remote;
+      saveConfig(latest);
+    } else if (latest.vault_verifier && latest.vault_verifier !== remote) {
+      await request("/rest/v1/folio_profiles?on_conflict=user_id", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({
+          user_id: cfg.sync_user_id,
+          vault_verifier: latest.vault_verifier,
+          updated_at: new Date().toISOString(),
+        }),
+      });
+    }
+  } catch {}
+}
+
+const utf8Bytes = (text) => new TextEncoder().encode(text || "").length;
+
+async function runPwaSyncPreview() {
+  const session = openSyncSession();
+  const manifest = loadSyncManifest();
+  const rows = await session.pull(manifest.last_cursor);
+  const local = new Map(loadRawNotes().map((n) => [n.id, n]));
+  const plan = planSync(local, rows, loadSyncManifest(), { send: true, receive: true });
+  const items = [...plan.incoming, ...plan.outgoing].map((it) => {
+    const note = it.remote || it.local || local.get(it.id);
+    return {
+      id: it.id,
+      title: note?.title || "",
+      folder: it.op === "uploadDeletion" ? null : note?.folder || "",
+      up: it.op === "upload" || it.op === "uploadDeletion",
+      kind: it.kind,
+      bytes: it.kind === "deleted" ? 0 : utf8Bytes(note?.raw_body),
+      attachments: [], // the web app does not upload attachments
+    };
+  });
+  const folders = new Map(listMetaAndStats().folders.map((f) => [f, { folder: f, notes: 0, bytes: 0 }]));
+  for (const n of local.values()) {
+    if (n.calendar_backup_of) continue;
+    const name = n.folder || "";
+    const entry = folders.get(name) || { folder: name, notes: 0, bytes: 0 };
+    entry.notes += 1;
+    entry.bytes += utf8Bytes(n.raw_body);
+    folders.set(name, entry);
+  }
+  return {
+    local_path: "Armazenamento deste aparelho",
+    server: session.baseUrl,
+    items,
+    folders: [...folders.values()].sort((a, b) => a.folder.localeCompare(b.folder, "pt-BR")),
+    excluded_folders: loadConfig().sync_excluded_folders || [],
+  };
+}
+
+let syncRunning = null;
+
+/** One sync at a time; a second request waits for nothing and is refused. */
+function runPwaDeltaSync(choice = {}) {
+  if (syncRunning) return Promise.reject(new Error("Uma sincronização já está em andamento."));
+  syncRunning = performPwaSync(choice).finally(() => (syncRunning = null));
+  return syncRunning;
+}
+
+async function performPwaSync(choice) {
+  if (Array.isArray(choice.excluded_folders)) {
+    const cfg = loadConfig();
+    cfg.sync_excluded_folders = choice.excluded_folders;
+    saveConfig(cfg);
+  }
+  const session = openSyncSession();
+  const options = {
+    send: choice.send !== false,
+    receive: choice.receive !== false,
+    excluded: loadConfig().sync_excluded_folders || [],
+  };
+  window.__folioEvent?.({ event: "sync-state", data: { status: "syncing" } });
+
+  try {
+    await syncVaultVerifier(session);
+    const rows = await session.pull(loadSyncManifest().last_cursor);
+
+    // 1. Apply what comes from the server. No await until it is saved, so
+    //    nothing typed during the download can be overwritten.
+    const manifest = loadSyncManifest();
+    const byId = new Map(loadRawNotes().map((n) => [n.id, n]));
+    const plan = planSync(byId, rows, manifest, options);
     let pulled = 0;
     let conflicts = 0;
     let deletedLocal = 0;
-    let maxCursor = manifest.last_cursor;
-
-    for (const r of remoteRows) {
-      if (!maxCursor || r.updated_at > maxCursor) maxCursor = r.updated_at;
-      if (r.deleted_at) {
-        const loc = byId.get(r.id);
-        if (loc && loc.updated_at <= r.deleted_at) {
-          byId.delete(r.id);
-          deletedLocal++;
-        }
-        delete manifest.tombstones[r.id];
-        manifest.synced_versions[r.id] = r.updated_at;
-        continue;
-      }
-
-      if (manifest.tombstones[r.id] && manifest.tombstones[r.id] > r.updated_at) {
-        continue;
-      }
-      delete manifest.tombstones[r.id];
-
-      const remoteRec = {
-        id: r.id,
-        title: r.title || "",
-        folder: r.folder || "",
-        created_at: r.created_at,
-        updated_at: r.updated_at,
-        pinned: Boolean(r.pinned),
-        favorite: Boolean(r.favorite),
-        locked: Boolean(r.locked),
-        trashed: Boolean(r.trashed),
-        trashed_at: r.trashed_at || null,
-        raw_body: r.content || "",
-      };
-
-      const loc = byId.get(r.id);
-      if (!loc) {
-        byId.set(r.id, remoteRec);
-        manifest.synced_versions[r.id] = r.updated_at;
-        pulled++;
-      } else {
-        const baseVer = manifest.synced_versions[r.id];
-        const locChanged = baseVer !== loc.updated_at;
-        const remChanged = baseVer !== remoteRec.updated_at;
-        if (!locChanged && remChanged) {
-          byId.set(r.id, remoteRec);
-          manifest.synced_versions[r.id] = remoteRec.updated_at;
-          pulled++;
-        } else if (locChanged && remChanged && loc.raw_body !== remoteRec.raw_body) {
-          const conflictId = genId();
-          const losing = remoteRec.updated_at >= loc.updated_at ? loc : remoteRec;
-          const winning = remoteRec.updated_at >= loc.updated_at ? remoteRec : loc;
-          byId.set(r.id, winning);
-          byId.set(conflictId, {
-            ...losing,
-            id: conflictId,
-            title: `${losing.title || "Nota"} (conflito)`,
-            updated_at: new Date().toISOString(),
-          });
-          manifest.synced_versions[r.id] = winning.updated_at;
-          conflicts++;
-          pulled++;
-        }
-      }
-    }
-
-    const mergedList = Array.from(byId.values());
-    saveRawNotes(mergedList);
-
-    // 3. Push local delta
-    const pushBatch = [];
-    for (const n of mergedList) {
-      if (n.calendar_backup_of) continue;
-      if (manifest.synced_versions[n.id] !== n.updated_at) {
-        pushBatch.push({
-          user_id: cfg.sync_user_id,
-          id: n.id,
-          title: n.title,
-          folder: n.folder || "",
-          content: n.raw_body || "",
-          created_at: n.created_at,
-          updated_at: n.updated_at,
-          pinned: Boolean(n.pinned),
-          favorite: Boolean(n.favorite),
-          locked: Boolean(n.locked),
-          trashed: Boolean(n.trashed),
-          trashed_at: n.trashed_at || null,
-          deleted_at: null,
-        });
-      }
-    }
-    for (const [delId, delAt] of Object.entries(manifest.tombstones)) {
-      if (!byId.has(delId)) {
-        pushBatch.push({
-          user_id: cfg.sync_user_id,
-          id: delId,
-          title: "",
-          folder: "",
-          content: "",
-          created_at: delAt,
-          updated_at: delAt,
-          pinned: false,
-          favorite: false,
-          locked: false,
-          trashed: true,
-          trashed_at: delAt,
-          deleted_at: delAt,
-        });
-      }
-    }
-
-    if (pushBatch.length > 0) {
-      const pushRes = await authedFetch(`/rest/v1/folio_notes?on_conflict=user_id,id`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Prefer: "resolution=merge-duplicates,return=minimal",
-        },
-        body: JSON.stringify(pushBatch),
+    const keepCopy = (note) => {
+      const id = genId();
+      byId.set(id, {
+        ...note,
+        id,
+        title: `${(note.title || "").trim() || "Nota sem título"} (conflito)`,
+        updated_at: new Date().toISOString(),
+        trashed: false,
+        trashed_at: null,
+        calendar_date: null,
+        calendar_backup_of: null,
       });
-      if (!pushRes.ok) throw new Error(`Erro ao enviar alterações (HTTP ${pushRes.status}).`);
-      for (const item of pushBatch) {
-        manifest.synced_versions[item.id] = item.updated_at;
-        delete manifest.tombstones[item.id];
-        if (!maxCursor || item.updated_at > maxCursor) maxCursor = item.updated_at;
+      conflicts++;
+    };
+    for (const it of plan.incoming) {
+      if (it.op === "download") {
+        if (it.keepLocal) keepCopy(it.keepLocal);
+        // Fields the server does not store (icon, colour, date) survive
+        byId.set(it.id, { ...byId.get(it.id), ...it.remote });
+        manifest.synced_versions[it.id] = it.remote.updated_at;
+        pulled++;
+      } else if (it.op === "saveRemoteCopy") {
+        keepCopy(it.remote);
+      } else if (it.op === "deleteLocal") {
+        byId.delete(it.id);
+        delete manifest.tombstones[it.id];
+        manifest.synced_versions[it.id] = it.version;
+        deletedLocal++;
       }
     }
-
-    manifest.last_cursor = maxCursor;
+    for (const [id, version] of plan.acknowledged) manifest.synced_versions[id] = version;
+    for (const id of plan.droppedTombstones) delete manifest.tombstones[id];
+    manifest.last_cursor = plan.cursor;
+    saveRawNotes([...byId.values()]);
     saveSyncManifest(manifest);
 
+    // 2. Send the local changes
+    const batch = plan.outgoing.map((it) => {
+      const n = it.local;
+      const at = it.deletedAt;
+      return {
+        user_id: session.cfg.sync_user_id,
+        id: it.id,
+        title: n?.title || "",
+        folder: n?.folder || "",
+        content: n?.raw_body || "",
+        created_at: n ? n.created_at : at,
+        updated_at: n ? n.updated_at : at,
+        pinned: Boolean(n?.pinned),
+        favorite: Boolean(n?.favorite),
+        locked: Boolean(n?.locked),
+        trashed: n ? Boolean(n.trashed) : true,
+        trashed_at: n ? n.trashed_at || null : at,
+        deleted_at: n ? null : at,
+      };
+    });
+    if (batch.length) {
+      const res = await session.request("/rest/v1/folio_notes?on_conflict=user_id,id", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify(batch),
+      });
+      if (!res.ok) throw new Error(`Erro ao enviar alterações (HTTP ${res.status}).`);
+      const latest = loadSyncManifest();
+      for (const item of batch) {
+        latest.synced_versions[item.id] = item.updated_at;
+        if (item.deleted_at) delete latest.tombstones[item.id];
+      }
+      saveSyncManifest(latest);
+    }
+
     const syncedAt = new Date().toISOString();
+    const cfg = loadConfig();
     cfg.last_sync_at = syncedAt;
     saveConfig(cfg);
 
-    const refreshed = loadConfig();
     const { notes, folders, stats } = listMetaAndStats();
     const payload = {
       status: "ok",
       pulled,
-      pushed: pushBatch.length,
+      pushed: batch.length,
       conflicts,
       deletedLocal,
       syncedAt,
       changedOnDisk: pulled > 0 || deletedLocal > 0 || conflicts > 0,
-      config: refreshed,
+      config: loadConfig(),
       notes,
       folders,
       stats,
@@ -705,10 +851,7 @@ async function runPwaDeltaSync() {
     window.__folioEvent?.({ event: "sync-state", data: payload });
     return payload;
   } catch (err) {
-    window.__folioEvent?.({
-      event: "sync-state",
-      data: { status: "error", error: err.message },
-    });
+    window.__folioEvent?.({ event: "sync-state", data: { status: "error", error: err.message } });
     throw err;
   }
 }
@@ -1167,8 +1310,10 @@ export async function browserInvoke(cmd, payload = {}) {
       saveConfig(cfg);
       return { config: loadConfig(), pending_email: user.new_email || null };
     }
+    case "sync_preview":
+      return runPwaSyncPreview();
     case "sync_now":
-      return runPwaDeltaSync();
+      return runPwaDeltaSync(payload);
     case "save_attachment": {
       const name = String(payload.name || "anexo.bin").trim();
       const bytes = b64Decode(String(payload.data_base64 || ""));

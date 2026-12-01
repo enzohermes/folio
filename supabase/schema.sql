@@ -1,5 +1,5 @@
 -- ============================================================================
--- Folio Cloud Sync Schema (Supabase / PostgreSQL)
+-- Vinco: esquema da sincronização (as tabelas mantêm o prefixo folio_ por compatibilidade)
 -- Arquitetura Delta-Only + Multi-tenant com Row Level Security (RLS)
 -- Rode no SQL Editor do SEU projeto Supabase (pode rodar de novo sem perder dados)
 -- ============================================================================

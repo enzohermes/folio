@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#F4F4F5">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Folio">
+  <meta name="apple-mobile-web-app-title" content="Vinco">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" href="app-icon-192.png">
   <link rel="apple-touch-icon" href="app-icon-180.png">
-  <title>Folio</title>
+  <title>Vinco</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -2293,7 +2293,7 @@
                   <div class="settings-row" data-search-terms="calendario pasta salvar notas dia backup fallback recentes">
                     <div class="settings-row-info">
                       <label for="cfg-calendar-save-folder" class="settings-label">Salvar notas do dia em</label>
-                      <span class="settings-desc">Ao salvar fora da pasta Calendário, o Folio mantém automaticamente uma cópia de backup nela como fallback</span>
+                      <span class="settings-desc">Ao salvar fora da pasta Calendário, o Vinco mantém automaticamente uma cópia de backup nela como fallback</span>
                     </div>
                     <select id="cfg-calendar-save-folder" class="select-input"></select>
                   </div>
@@ -2303,14 +2303,14 @@
               <section class="settings-section" id="sec-hotkey" aria-labelledby="sec-hotkey-title" hidden>
                 <div class="settings-section-head">
                   <h2 id="sec-hotkey-title" class="settings-section-title">Atalhos</h2>
-                  <p class="settings-section-lead">Atalhos para abrir o Folio, criar notas e navegar</p>
+                  <p class="settings-section-lead">Atalhos para abrir o Vinco, criar notas e navegar</p>
                 </div>
 
                 <div class="settings-group">
                   <h3 class="settings-subhead">Teclado</h3>
                   <div class="settings-row" data-search-terms="atalho global combinacao tecla hotkey abrir ocultar fechar janela tela cheia">
                     <div class="settings-row-info">
-                      <span class="settings-label">Abrir ou fechar o Folio</span>
+                      <span class="settings-label">Abrir ou fechar o Vinco</span>
                       <span class="settings-desc">Abre a janela em qualquer aplicativo; se já estiver aberta, salva e fecha/oculta automaticamente</span>
                       <p id="hotkey-status-msg" class="hotkey-feedback" aria-live="polite"></p>
                     </div>
@@ -2319,7 +2319,7 @@
                         type="button"
                         id="btn-record-hotkey"
                         class="hotkey-recorder"
-                        aria-label="Alterar atalho global para abrir ou fechar o Folio"
+                        aria-label="Alterar atalho global para abrir ou fechar o Vinco"
                       >
                         <span id="hotkey-recorder-keys" class="kbd-group"></span>
                         <span id="hotkey-recorder-hint" class="hotkey-recorder-hint">Alterar</span>
@@ -2363,17 +2363,17 @@
                   <div class="settings-row" data-search-terms="atalho criar nova nota interno ctrl n diferente abrir">
                     <div class="settings-row-info">
                       <span class="settings-label">Criar nova nota (dentro do app)</span>
-                      <span class="settings-desc">Sempre cria uma nova nota enquanto o Folio está aberto (diferente do atalho de abrir/fechar nova nota acima)</span>
+                      <span class="settings-desc">Sempre cria uma nova nota enquanto o Vinco está aberto (diferente do atalho de abrir/fechar nova nota acima)</span>
                     </div>
                     <span class="kbd-group"><kbd>Ctrl</kbd><kbd>N</kbd></span>
                   </div>
 
                   <div class="settings-row settings-row-stack" data-search-terms="criar nova nota atalho abrir captura rapida hub tela inicial">
                     <div class="settings-row-info">
-                      <span class="settings-label">Ao chamar o Folio pelo atalho principal</span>
+                      <span class="settings-label">Ao chamar o Vinco pelo atalho principal</span>
                       <span class="settings-desc">Escolha se o atalho principal abre o Hub inicial (sem nota aberta), retoma a última nota ou cria uma nota nova</span>
                     </div>
-                    <div class="segmented" role="radiogroup" aria-label="Comportamento ao chamar o Folio">
+                    <div class="segmented" role="radiogroup" aria-label="Comportamento ao chamar o Vinco">
                       <button type="button" class="seg-btn" data-summon-behavior="hub" role="radio" aria-checked="true">Abrir Hub inicial</button>
                       <button type="button" class="seg-btn" data-summon-behavior="last_note" role="radio" aria-checked="false">Última nota</button>
                       <button type="button" class="seg-btn" data-summon-behavior="new_note" role="radio" aria-checked="false">Nova nota</button>
@@ -2410,7 +2410,7 @@
               <section class="settings-section" id="sec-window" aria-labelledby="sec-window-title" hidden>
                 <div class="settings-section-head">
                   <h2 id="sec-window-title" class="settings-section-title">Janela e sistema</h2>
-                  <p class="settings-section-lead">Como o Folio abre, se esconde e se comporta no Windows</p>
+                  <p class="settings-section-lead">Como o Vinco abre, se esconde e se comporta no Windows</p>
                 </div>
 
                 <div class="settings-group">
@@ -2440,7 +2440,7 @@
                   <div class="settings-row" data-search-terms="sempre visivel topo always on top fixar janela">
                     <div class="settings-row-info">
                       <label for="cfg-always-top" class="settings-label">Sempre visível no topo</label>
-                      <span class="settings-desc">Mantém o Folio sobreposto às outras janelas</span>
+                      <span class="settings-desc">Mantém o Vinco sobreposto às outras janelas</span>
                     </div>
                     <label class="toggle">
                       <input type="checkbox" id="cfg-always-top">
@@ -2548,7 +2548,7 @@
                   <form id="account-login-form" class="settings-row settings-row-stack account-form" data-search-terms="entrar login criar conta email senha esqueci recuperar servidor supabase" novalidate>
                     <details class="sync-server-details" id="account-server">
                       <summary class="sync-server-summary">Seu servidor Supabase</summary>
-                      <p class="settings-desc">Use um projeto gratuito seu: cole a URL e a chave pública dele. Passo a passo em docs/SINCRONIZACAO.md, no GitHub do Folio.</p>
+                      <p class="settings-desc">Use um projeto gratuito seu: cole a URL e a chave pública dele. Passo a passo em docs/SINCRONIZACAO.md, no GitHub do Vinco.</p>
                       <div class="field-block">
                         <label for="account-url" class="field-label">Project URL (Supabase)</label>
                         <input type="url" id="account-url" class="text-input" autocomplete="off">
@@ -2801,7 +2801,7 @@
                   </div>
 
                   <div class="settings-group">
-                    <h3 class="settings-subhead">Serviço MCP local do Folio</h3>
+                    <h3 class="settings-subhead">Serviço MCP local do Vinco</h3>
                     <div class="settings-row" data-search-terms="mcp model context protocol servidor local claude cursor vscode">
                       <div class="settings-row-info">
                         <label for="cfg-mcp-enabled" class="settings-label">Ativar servidor MCP local</label>
@@ -2853,7 +2853,7 @@
                     <div class="settings-row settings-row-stack" data-search-terms="mcp configuracao json copiar claude cursor vscode">
                       <div class="settings-row-info">
                         <span class="settings-label">Configuração para clientes MCP</span>
-                        <span class="settings-desc">Cole no Claude Desktop, Cursor, Windsurf ou VS Code para conectar ao Folio</span>
+                        <span class="settings-desc">Cole no Claude Desktop, Cursor, Windsurf ou VS Code para conectar ao Vinco</span>
                       </div>
                       <div class="mcp-snippet-box">
                         <pre id="mcp-config-snippet" class="mcp-snippet-pre"></pre>
@@ -2894,7 +2894,7 @@
                   <div class="settings-row" data-search-terms="bloquear notas protegidas ocultar janela memoria auto lock">
                     <div class="settings-row-info">
                       <label for="cfg-auto-lock" class="settings-label">Bloquear ao ocultar a janela</label>
-                      <span class="settings-desc">Remove a chave da memória quando o Folio é ocultado</span>
+                      <span class="settings-desc">Remove a chave da memória quando o Vinco é ocultado</span>
                     </div>
                     <label class="toggle">
                       <input type="checkbox" id="cfg-auto-lock">

@@ -1732,7 +1732,7 @@ const CUSTOM_HOTKEY_ACTIONS = Object.freeze([
 
 function describeCustomHotkeyRule(rule) {
   const act = CUSTOM_HOTKEY_ACTIONS.find((a) => a.id === rule.action);
-  const scope = rule.global ? "Global no Windows" : "Dentro do Folio";
+  const scope = rule.global ? "Global no Windows" : "Dentro do Vinco";
   if (rule.action === "pinned_slot") {
     return `Nota fixada #${rule.target || "1"} · ${scope}`;
   }
@@ -1861,7 +1861,7 @@ function openAddCustomHotkeyModal() {
       <label class="settings-row" style="padding:4px 0;border:none;cursor:pointer">
         <span class="settings-row-info">
           <span class="settings-label">Atalho global do Windows</span>
-          <span class="settings-desc">Funciona mesmo quando o Folio está minimizado na bandeja</span>
+          <span class="settings-desc">Funciona mesmo quando o Vinco está minimizado na bandeja</span>
         </span>
         <span class="toggle">
           <input type="checkbox" id="chk-global">
@@ -2305,6 +2305,17 @@ function bindAccountSettings() {
   });
 }
 
+// ----------------------------------------------------------------------------
+// "Sincronizar": shows where notes go, what is pending and lets the person choose
+// ----------------------------------------------------------------------------
+
+const SYNC_KIND_LABELS = { new: "Nova", changed: "Alterada", deleted: "Excluída", conflict: "Conflito" };
+const SYNC_DIRECTIONS = [
+  ["both", "Enviar e receber"],
+  ["up", "Só enviar"],
+  ["down", "Só receber"],
+];
+
 async function runManualSync() {
   if (!state.config?.sync_logged_in) {
     openAccountSettings();
@@ -2312,11 +2323,188 @@ async function runManualSync() {
   }
   if (state.syncStatus === "syncing") return;
   await flushSave();
+  openSyncDialog();
+}
+
+/** Pending changes that the current direction and folder choice would move. */
+function selectSyncItems(preview, direction, excluded) {
+  // A note with something to receive is not sent while receiving is off
+  const incoming = new Set(preview.items.filter((i) => !i.up).map((i) => i.id));
+  return preview.items.filter(
+    (i) =>
+      (i.up ? direction !== "down" : direction !== "up") &&
+      !(i.up && direction === "up" && incoming.has(i.id)) &&
+      (i.folder === null || !excluded.has(i.folder)),
+  );
+}
+
+/** Note text plus each attachment once. */
+function syncItemsBytes(items) {
+  const attachments = new Map(items.flatMap((i) => i.attachments || []));
+  return items.reduce((sum, i) => sum + i.bytes, 0) + [...attachments.values()].reduce((a, b) => a + b, 0);
+}
+
+function syncCountLabel(items) {
+  if (!items.length) return "nada pendente";
+  const fresh = items.filter((i) => i.kind === "new").length;
+  const total = `${items.length} ${items.length === 1 ? "nota" : "notas"}`;
+  return `${total}${fresh ? ` (${fresh} ${fresh === 1 ? "nova" : "novas"})` : ""} · ${formatBytes(syncItemsBytes(items))}`;
+}
+
+function openSyncDialog() {
+  let preview = null;
+  let direction = "both";
+  let closed = false;
+  const excluded = new Set();
+  const openFolders = new Set();
+  const card = els.modalBody.closest(".modal-card");
+
+  openModal({
+    title: "Sincronizar",
+    bodyHtml: '<div class="sync-dialog" id="sync-dialog" aria-live="polite"></div>',
+    confirmLabel: "Sincronizar",
+    onConfirm: () => {
+      if (!preview) return false;
+      startChosenSync({
+        send: direction !== "down",
+        receive: direction !== "up",
+        excluded_folders: [...excluded],
+      });
+      return true;
+    },
+    onClose: () => {
+      closed = true;
+      card?.classList.remove("modal-card-sync");
+    },
+  });
+  card?.classList.add("modal-card-sync");
+  const root = $("sync-dialog");
+  const confirmBtn = els.modalFooter.lastElementChild;
+
+  const render = () => {
+    const items = selectSyncItems(preview, direction, excluded);
+    const up = items.filter((i) => i.up);
+    const down = items.filter((i) => !i.up);
+
+    const folders = new Map(preview.folders.map((f) => [f.folder, f]));
+    for (const i of preview.items) {
+      if (i.folder !== null && !folders.has(i.folder)) folders.set(i.folder, { folder: i.folder, notes: 0, bytes: 0 });
+    }
+    const rows = [...folders.values()]
+      .sort((a, b) => a.folder.localeCompare(b.folder, "pt-BR"))
+      .map((f) => {
+        const on = !excluded.has(f.folder);
+        // Counted as if the folder were selected, so the person sees what is in it
+        const pending = selectSyncItems(preview, direction, new Set()).filter((i) => i.folder === f.folder);
+        const sent = pending.filter((i) => i.up).length;
+        const list = pending
+          .map(
+            (i) => `<li><span class="sync-item-dir">${i.up ? "↑" : "↓"}</span><span class="sync-item-title">${escapeHtml(i.title || "Nota sem título")}</span><span class="sync-tag" data-kind="${i.kind}">${SYNC_KIND_LABELS[i.kind]}</span><span class="sync-item-size">${formatBytes(syncItemsBytes([i]))}</span></li>`,
+          )
+          .join("");
+        return `<div class="sync-folder${on ? "" : " is-off"}">
+          <label class="sync-folder-main">
+            <input type="checkbox" data-sync-folder="${escapeHtml(f.folder)}"${on ? " checked" : ""}>
+            <span class="sync-folder-text">
+              <span class="sync-folder-name">${escapeHtml(f.folder || "Sem pasta")}</span>
+              <span class="sync-folder-size">${f.notes} ${f.notes === 1 ? "nota" : "notas"} aqui · ${formatBytes(f.bytes)}</span>
+            </span>
+            <span class="sync-folder-badges">${sent ? `<span class="sync-badge">↑ ${sent} · ${formatBytes(syncItemsBytes(pending.filter((i) => i.up)))}</span>` : ""}${pending.length - sent ? `<span class="sync-badge">↓ ${pending.length - sent} · ${formatBytes(syncItemsBytes(pending.filter((i) => !i.up)))}</span>` : ""}</span>
+          </label>
+          ${list ? `<details data-sync-details="${escapeHtml(f.folder)}"${openFolders.has(f.folder) ? " open" : ""}><summary>Ver ${pending.length === 1 ? "a nota pendente" : "as notas pendentes"}</summary><ul>${list}</ul></details>` : ""}
+        </div>`;
+      })
+      .join("");
+
+    const deletions = up.filter((i) => i.folder === null).length;
+    const allOn = [...folders.keys()].every((f) => !excluded.has(f));
+    const host = preview.server.replace(/^https?:\/\//, "");
+    const scroll = root.querySelector(".sync-folders")?.scrollTop || 0;
+    root.innerHTML = `
+      <dl class="sync-paths">
+        <div><dt>Este aparelho</dt><dd title="${escapeHtml(preview.local_path)}">${escapeHtml(preview.local_path)}</dd>${IS_NATIVE_DESKTOP ? '<button type="button" class="btn btn-ghost btn-sm" data-sync-act="folder">Alterar</button>' : ""}</div>
+        <div><dt>Servidor</dt><dd title="${escapeHtml(preview.server)}">${escapeHtml(host)}${state.config.sync_email ? ` · ${escapeHtml(state.config.sync_email)}` : ""}</dd></div>
+      </dl>
+      <div class="sync-seg" role="group" aria-label="Fluxo">
+        ${SYNC_DIRECTIONS.map(([id, label]) => `<button type="button" data-sync-direction="${id}" aria-pressed="${id === direction}">${label}</button>`).join("")}
+      </div>
+      <div class="sync-flow">
+        <div class="${direction === "down" ? "is-off" : ""}"><strong>↑ Enviar</strong><span>${direction === "down" ? "desligado" : syncCountLabel(up)}</span></div>
+        <div class="${direction === "up" ? "is-off" : ""}"><strong>↓ Receber</strong><span>${direction === "up" ? "desligado" : syncCountLabel(down)}</span></div>
+      </div>
+      <div class="sync-folders-head"><span>Pastas</span>${folders.size ? `<button type="button" class="btn btn-ghost btn-sm" data-sync-act="all">${allOn ? "Desmarcar todas" : "Marcar todas"}</button>` : ""}</div>
+      <div class="sync-folders">${rows || '<p class="sync-note">Nenhuma nota ainda.</p>'}</div>
+      ${deletions ? `<p class="sync-note">Também serão enviadas ${deletions} ${deletions === 1 ? "exclusão definitiva" : "exclusões definitivas"}.</p>` : ""}
+      <p class="sync-note">A escolha de pastas vale também para a sincronização automática; o fluxo, só para esta vez.</p>`;
+    root.querySelector(".sync-folders").scrollTop = scroll;
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = items.length
+      ? `Sincronizar ${items.length} ${items.length === 1 ? "alteração" : "alterações"} · ${formatBytes(syncItemsBytes(items))}`
+      : "Sincronizar agora";
+  };
+
+  const loadPreview = async () => {
+    confirmBtn.disabled = true;
+    root.innerHTML = '<p class="sync-loading">Comparando este aparelho com o servidor…</p>';
+    try {
+      const res = await invoke("sync_preview");
+      if (closed) return;
+      preview = res;
+      excluded.clear();
+      (res.excluded_folders || []).forEach((f) => excluded.add(f));
+      render();
+    } catch (err) {
+      if (closed) return;
+      root.innerHTML = `<p class="sync-error">${escapeHtml(err.message)}</p><button type="button" class="btn btn-secondary" data-sync-act="retry">Tentar de novo</button>`;
+    }
+  };
+
+  root.addEventListener("click", async (e) => {
+    const dir = e.target.closest("[data-sync-direction]");
+    if (dir) {
+      direction = dir.dataset.syncDirection;
+      render();
+      return;
+    }
+    const act = e.target.closest("[data-sync-act]")?.dataset.syncAct;
+    if (act === "retry") loadPreview();
+    else if (act === "all") {
+      const boxes = [...root.querySelectorAll("[data-sync-folder]")];
+      const allOn = boxes.every((box) => box.checked);
+      boxes.forEach((box) => (allOn ? excluded.add(box.dataset.syncFolder) : excluded.delete(box.dataset.syncFolder)));
+      render();
+    } else if (act === "folder" && (await pickStorageFolder())) {
+      loadPreview();
+    }
+  });
+  root.addEventListener("change", (e) => {
+    const folder = e.target.dataset?.syncFolder;
+    if (folder === undefined) return;
+    if (e.target.checked) excluded.delete(folder);
+    else excluded.add(folder);
+    render();
+  });
+  // "toggle" does not bubble
+  root.addEventListener(
+    "toggle",
+    (e) => {
+      const folder = e.target.dataset?.syncDetails;
+      if (folder === undefined) return;
+      if (e.target.open) openFolders.add(folder);
+      else openFolders.delete(folder);
+    },
+    true,
+  );
+  // The dialog element is recreated on every opening, so these listeners go with it
+  loadPreview();
+}
+
+async function startChosenSync(choice) {
   state.syncStatus = "syncing";
   state.syncError = null;
   renderSyncStatusUI();
   try {
-    const res = await invoke("sync_now");
+    const res = await invoke("sync_now", choice);
     const pulled = res?.pulled || 0;
     const pushed = res?.pushed || 0;
     if (pulled === 0 && pushed === 0) {
@@ -2329,6 +2517,31 @@ async function runManualSync() {
     state.syncError = err.message;
     renderSyncStatusUI();
     showToast(`Falha na sincronização: ${err.message}`);
+  }
+}
+
+/** Asks for another notes folder; true when it changed. */
+async function pickStorageFolder() {
+  await flushSave();
+  try {
+    const res = await invoke("pick_storage_dir");
+    if (!res.changed) return false;
+    state.config = res.config;
+    state.notes = res.notes;
+    state.folders = res.folders || [];
+    state.activeFolder = null;
+    state.stats = res.stats;
+    state.activeNote = null;
+    applyConfigToDOM();
+    renderFoldersStrip();
+    renderNotesList();
+    const firstActive = state.notes.find((n) => !n.trashed);
+    if (firstActive) await selectNote(firstActive.id);
+    showToast("Pasta de armazenamento atualizada.");
+    return true;
+  } catch (err) {
+    showToast(err.message);
+    return false;
   }
 }
 
@@ -2352,7 +2565,9 @@ function syncQuickActionsUI() {
   const cfg = state.config;
   if (!cfg) return;
   // Layouts that no longer exist fall back to the bottom dock
-  const layout = TOOLBAR_LAYOUTS.some((l) => l.id === cfg.toolbar_layout) ? cfg.toolbar_layout : "figma";
+  // A phone only has room for the bottom dock
+  const layout =
+    !isPhoneWeb() && TOOLBAR_LAYOUTS.some((l) => l.id === cfg.toolbar_layout) ? cfg.toolbar_layout : "figma";
   const isPurePreview = state.editorMode === "markdown" && state.mdPreview;
   const editable = canEditActiveNote() && !isPurePreview && !state.drawMode;
   const isOpen = editable && Boolean(cfg.show_format_bar);
@@ -3029,7 +3244,7 @@ function openCreateFolderModal(parentPrefix = "") {
 
 function openMoveNoteModal(noteId, currentFolder = "") {
   const optionsHtml = [
-    `<option value="" ${currentFolder === "" ? "selected" : ""}>Pasta raiz (Documentos/Folio)</option>`,
+    `<option value="" ${currentFolder === "" ? "selected" : ""}>Pasta raiz</option>`,
     ...state.folders.map(
       (f) =>
         `<option value="${escapeHtml(f)}" ${currentFolder === f ? "selected" : ""}>${escapeHtml(
@@ -3387,7 +3602,7 @@ function selectRangeTo(targetId) {
 
 function openBatchMoveModal(ids) {
   const optionsHtml = [
-    `<option value="">Pasta raiz (Documentos/Folio)</option>`,
+    `<option value="">Pasta raiz</option>`,
     ...state.folders.map(
       (f) => `<option value="${escapeHtml(f)}">${escapeHtml(f.replaceAll("/", " › "))}</option>`
     ),
@@ -5649,7 +5864,7 @@ function openAddQuickLinkModal() {
       <div class="field-block">
         <label for="ql-kind" class="field-label">Tipo de link</label>
         <select id="ql-kind" class="select-input" style="width:100%;height:36px">
-          <option value="note">Vincular a outra nota do Folio</option>
+          <option value="note">Vincular a outra nota do Vinco</option>
           <option value="url">Link externo para site (https://...)</option>
         </select>
       </div>
@@ -5827,7 +6042,7 @@ function renderActiveView() {
   els.settingsView.hidden = !isSettings;
   els.sidebarNotesPanel.hidden = false;
   if (els.sidebarSettingsPanel) els.sidebarSettingsPanel.hidden = true;
-  if (els.sidebarBrand) els.sidebarBrand.textContent = "Folio";
+  if (els.sidebarBrand) els.sidebarBrand.textContent = "Vinco";
   els.app.classList.remove("force-sidebar-open");
   const navLayout = state.config?.nav_layout || "sidebar";
   if (els.titlebar) {
@@ -11718,6 +11933,7 @@ function toggleSettings(forceOpen = null, jumpSection = null) {
   renderTopTabs();
   updateNavHistoryButtons();
   els.settingsScroll.scrollTop = 0;
+  closePhoneDrawer();
 }
 
 function getHotkeyRecorderEls(target) {
@@ -12950,7 +13166,7 @@ function bindEvents() {
           icon: "icon:home",
           content: [
             "## Acessos rápidos",
-            "- [[Bem-vindo ao Folio]]",
+            "- [[Bem-vindo ao Vinco]]",
             "- [Google](https://google.com)",
             "",
             "## Tarefas da semana",
@@ -13942,28 +14158,7 @@ function bindEvents() {
   });
 
   // Settings — Storage & Security
-  els.btnPickFolder.addEventListener("click", async () => {
-    await flushSave();
-    try {
-      const res = await invoke("pick_storage_dir");
-      if (res.changed) {
-        state.config = res.config;
-        state.notes = res.notes;
-        state.folders = res.folders || [];
-        state.activeFolder = null;
-        state.stats = res.stats;
-        state.activeNote = null;
-        applyConfigToDOM();
-        renderFoldersStrip();
-        renderNotesList();
-        const firstActive = state.notes.find((n) => !n.trashed);
-        if (firstActive) await selectNote(firstActive.id);
-        showToast("Pasta de armazenamento atualizada.");
-      }
-    } catch (err) {
-      showToast(err.message);
-    }
-  });
+  els.btnPickFolder.addEventListener("click", () => pickStorageFolder());
 
   els.btnOpenFolder.addEventListener("click", () => {
     invoke("reveal_storage_dir").catch((err) => showToast(err.message));
@@ -18302,7 +18497,7 @@ function initDocsRibbonAndTableInspector() {
       }
     }
 
-    // 3. Ctrl+V when pasting a copied Folio Table or Media block
+    // 3. Ctrl+V when pasting a copied Vinco Table or Media block
     if (ctrl && key === "v" && folioBlockClipboard && (!activeEditableTable || wholeTableSelected)) {
       let clipText = "";
       try { clipText = (await navigator.clipboard.readText()) || ""; } catch {}
@@ -18336,7 +18531,7 @@ function initDocsRibbonAndTableInspector() {
     showToast(`${selectedTableCells.size} células recortadas.`);
   });
 
-  // Paste TSV grid from Excel / Google Sheets into cells OR paste copied Folio table/media
+  // Paste TSV grid from Excel / Google Sheets into cells OR paste copied Vinco table/media
   els.richEditor?.addEventListener("paste", (e) => {
     const text = e.clipboardData?.getData("text/plain") || "";
     if (folioBlockClipboard && text.trim() === folioBlockClipboard.markdown.trim() && (!activeEditableTable || wholeTableSelected)) {
@@ -18617,12 +18812,51 @@ function initDocsRibbonAndTableInspector() {
 }
 
 // ============================================================================
+// Web app on the phone (iPhone "Add to Home Screen")
+// ============================================================================
+
+function isPhoneWeb() {
+  return !IS_NATIVE_DESKTOP && window.matchMedia("(max-width: 760px)").matches;
+}
+
+function closePhoneDrawer() {
+  if (isPhoneWeb() && state.config?.sidebar_open) patchConfig({ sidebar_open: false });
+}
+
+function setupWebApp() {
+  if (IS_NATIVE_DESKTOP) return;
+  // Offline copy of the app itself; notes already live on the device
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  navigator.storage?.persist?.().catch(() => {});
+
+  // iOS draws the keyboard over the page: shrink the app to what stays visible
+  const viewport = window.visualViewport;
+  if (viewport) {
+    const fit = () => {
+      const typing = isPhoneWeb() && viewport.height < window.innerHeight - 120;
+      document.documentElement.classList.toggle("has-keyboard", typing);
+      document.documentElement.style.setProperty("--app-height", typing ? `${viewport.height}px` : "100dvh");
+      if (typing) window.scrollTo(0, 0);
+    };
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    fit();
+  }
+
+  // The sidebar drawer closes on the dimmed area and after going somewhere else
+  els.app?.addEventListener("click", (e) => {
+    if (e.target === els.app || e.target.closest("#btn-sidebar-home")) closePhoneDrawer();
+  });
+}
+
+// ============================================================================
 // Bootstrap
 // ============================================================================
 
 async function bootstrap() {
   hydrateStaticIcons();
   bindEvents();
+  setupWebApp();
 
   try {
     const data = await invoke("bootstrap");
@@ -18638,6 +18872,8 @@ async function bootstrap() {
     els.winMax.innerHTML = icon(state.maximized ? "copy" : "square", 12);
     syncAlwaysOnTopVisibility();
 
+    // A phone starts on the note, not behind the sidebar drawer
+    if (isPhoneWeb()) state.config.sidebar_open = false;
     applyConfigToDOM();
     syncInitialTabs();
     renderFoldersStrip();
@@ -18691,7 +18927,7 @@ async function bootstrap() {
     state.navCursor = 0;
     updateNavHistoryButtons();
   } catch (err) {
-    showToast(`Erro ao inicializar Folio: ${err.message}`);
+    showToast(`Erro ao inicializar Vinco: ${err.message}`);
   }
 }
 
@@ -19389,7 +19625,7 @@ function updateMcpConfigSnippet() {
 
   const snippetObj = {
     mcpServers: {
-      folio: {
+      vinco: {
         url: endpoint,
         ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
       },
@@ -19802,7 +20038,7 @@ function getPaletteCommands() {
     { id: "nav-fwd", title: "Avançar no histórico", sub: "Próxima nota no histórico", icon: "chevron-right", kbd: "Alt+→", run: () => navigateHistory(1) },
     { id: "toggle-sidebar", title: "Alternar barra lateral", sub: "Mostrar ou ocultar lista de notas", icon: "panel-left-close", kbd: "Ctrl+\\", run: () => patchConfig({ sidebar_open: !state.config?.sidebar_open }) },
     { id: "toggle-outline", title: "Alternar painel de seções", sub: "Sumário e detalhes da nota", icon: "panel-right-open", kbd: "Ctrl+Shift+O", run: () => patchConfig({ show_outline_panel: !state.config?.show_outline_panel }) },
-    { id: "open-settings", title: "Abrir Configurações", sub: "Preferências do Folio", icon: "settings", kbd: "Ctrl+,", run: () => toggleSettings(true) },
+    { id: "open-settings", title: "Abrir Configurações", sub: "Preferências do Vinco", icon: "settings", kbd: "Ctrl+,", run: () => toggleSettings(true) },
     { id: "open-ai-settings", title: "Configurar IA e MCP", sub: "Abrir seção IA e MCP", icon: "sparkles", kbd: "", run: () => { toggleSettings(true); document.querySelector('[data-settings-cat="sec-ai-mcp"]')?.click(); } },
     { id: "toggle-vim", title: state.config?.vim_mode ? "Desativar modo Vim" : "Ativar modo Vim", sub: "Navegação e edição com comandos hjkl, gg, G, :w", icon: "terminal", kbd: "", run: () => patchConfig({ vim_mode: !state.config?.vim_mode }) },
     { id: "toggle-code-lang", title: state.config?.show_code_language !== false ? "Ocultar linguagem nos blocos de código" : "Mostrar linguagem nos blocos de código", sub: "Cabeçalho dos blocos de código", icon: "square-code", kbd: "", run: () => patchConfig({ show_code_language: state.config?.show_code_language === false }) },

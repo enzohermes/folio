@@ -725,7 +725,16 @@ impl NoteStorage {
 
         let mut preserved_cal_date = rec.calendar_date.clone();
         let mut preserved_backup_of = rec.calendar_backup_of.clone();
+        let mut color = rec.color.clone();
+        let mut icon = rec.icon.clone();
         if let Ok(existing) = self.find_note_by_id(&rec.id) {
+            // The server does not store these: keep what this device has
+            if color.is_empty() {
+                color = existing.color.clone();
+            }
+            if icon.is_empty() {
+                icon = existing.icon.clone();
+            }
             if preserved_cal_date.is_none() {
                 preserved_cal_date = existing.calendar_date;
             }
@@ -741,8 +750,8 @@ impl NoteStorage {
             id: rec.id.clone(),
             title: rec.title.clone(),
             folder: normalized_folder,
-            color: sanitize_note_color(&rec.color),
-            icon: sanitize_note_icon(&rec.icon),
+            color: sanitize_note_color(&color),
+            icon: sanitize_note_icon(&icon),
             created_at: rec.created_at.clone(),
             updated_at: rec.updated_at.clone(),
             pinned: rec.pinned,
@@ -912,10 +921,10 @@ impl NoteStorage {
         let now = Utc::now().to_rfc3339();
         let id = generate_note_id();
         let disk_path = self.note_disk_path(&id, "")?;
-        let body = "Escreva livremente. Tudo aqui fica salvo localmente como arquivos Markdown simples no seu computador.\n\n## Captura rápida\n- Pressione o atalho global configurado para abrir o Folio em qualquer tela e começar a digitar na hora.\n- Pressione **Esc** para ocultar e voltar ao que estava fazendo.\n- Dê **dois cliques** no espaço em branco da barra lateral para criar uma nota nova na hora.\n\n## Privacidade e personalização\n- Nenhuma conta, nenhuma nuvem obrigatória, zero telemetria.\n- Organize notas em pastas locais reais e personalize temas e cores em **Configurações (Ctrl + ,)**.\n";
+        let body = "Escreva livremente. Tudo aqui fica salvo localmente como arquivos Markdown simples no seu computador.\n\n## Captura rápida\n- Pressione o atalho global configurado para abrir o Vinco em qualquer tela e começar a digitar na hora.\n- Pressione **Esc** para ocultar e voltar ao que estava fazendo.\n- Dê **dois cliques** no espaço em branco da barra lateral para criar uma nota nova na hora.\n\n## Privacidade e personalização\n- Nenhuma conta, nenhuma nuvem obrigatória, zero telemetria.\n- Organize notas em pastas locais reais e personalize temas e cores em **Configurações (Ctrl + ,)**.\n";
         let note = StoredNote {
             id: id.clone(),
-            title: "Bem-vindo ao Folio".to_string(),
+            title: "Bem-vindo ao Vinco".to_string(),
             folder: String::new(),
             color: String::new(),
             icon: "📌".to_string(),

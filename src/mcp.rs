@@ -175,7 +175,7 @@ fn handle_client(
     if method.eq_ignore_ascii_case("GET") && (path == "/health" || path == "/") {
         let body = json!({
             "status": "ok",
-            "service": "folio-mcp",
+            "service": "vinco-mcp",
             "version": env!("CARGO_PKG_VERSION"),
             "protocol": "2024-11-05",
             "read_only": read_only
@@ -274,7 +274,7 @@ fn handle_jsonrpc(req: Value, storage_dir: &Arc<Mutex<PathBuf>>, read_only: bool
             "result": {
                 "protocolVersion": "2024-11-05",
                 "serverInfo": {
-                    "name": "folio",
+                    "name": "vinco",
                     "version": env!("CARGO_PKG_VERSION")
                 },
                 "capabilities": {
@@ -292,7 +292,7 @@ fn handle_jsonrpc(req: Value, storage_dir: &Arc<Mutex<PathBuf>>, read_only: bool
             let mut tools = vec![
                 json!({
                     "name": "list_notes",
-                    "description": "Lista as notas do Folio (título, pasta, data de atualização e prévia).",
+                    "description": "Lista as notas do Vinco (título, pasta, data de atualização e prévia).",
                     "inputSchema": {
                         "type": "object",
                         "properties": {
@@ -314,7 +314,7 @@ fn handle_jsonrpc(req: Value, storage_dir: &Arc<Mutex<PathBuf>>, read_only: bool
                 }),
                 json!({
                     "name": "search_notes",
-                    "description": "Busca notas no Folio por texto no título ou conteúdo.",
+                    "description": "Busca notas no Vinco por texto no título ou conteúdo.",
                     "inputSchema": {
                         "type": "object",
                         "required": ["query"],
@@ -325,14 +325,14 @@ fn handle_jsonrpc(req: Value, storage_dir: &Arc<Mutex<PathBuf>>, read_only: bool
                 }),
                 json!({
                     "name": "list_folders",
-                    "description": "Lista todas as pastas existentes no Folio.",
+                    "description": "Lista todas as pastas existentes no Vinco.",
                     "inputSchema": { "type": "object", "properties": {} }
                 }),
             ];
             if !read_only {
                 tools.push(json!({
                     "name": "create_note",
-                    "description": "Cria uma nova nota no Folio.",
+                    "description": "Cria uma nova nota no Vinco.",
                     "inputSchema": {
                         "type": "object",
                         "required": ["title", "content"],
@@ -822,7 +822,7 @@ fn acp_initialize_and_discover(command: &str, args: &str) -> Result<(String, Vec
         "params": {
             "protocolVersion": 1,
             "clientCapabilities": {},
-            "clientInfo": { "name": "folio", "version": env!("CARGO_PKG_VERSION") }
+            "clientInfo": { "name": "vinco", "version": env!("CARGO_PKG_VERSION") }
         }
     });
     let _ = writeln!(stdin, "{}", init_req);
@@ -938,7 +938,7 @@ fn run_acp_prompt(
         "params": {
             "protocolVersion": 1,
             "clientCapabilities": {},
-            "clientInfo": { "name": "folio", "version": env!("CARGO_PKG_VERSION") }
+            "clientInfo": { "name": "vinco", "version": env!("CARGO_PKG_VERSION") }
         }
     });
     let _ = writeln!(stdin, "{}", init_req);
@@ -1369,7 +1369,7 @@ pub fn test_mcp_server(url: &str, api_key: &str) -> Result<Value, String> {
         "params": {
             "protocolVersion": "2024-11-05",
             "capabilities": {},
-            "clientInfo": { "name": "folio", "version": env!("CARGO_PKG_VERSION") }
+            "clientInfo": { "name": "vinco", "version": env!("CARGO_PKG_VERSION") }
         }
     })
     .to_string();

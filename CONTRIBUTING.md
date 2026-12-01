@@ -7,8 +7,8 @@ Obrigado pelo interesse. Abra uma *issue* antes de mudanças grandes; correçõe
 | Pasta | Conteúdo |
 | --- | --- |
 | `src/` | Aplicativo em Rust: janela, armazenamento, sincronização, criptografia, MCP |
-| `ui/` | Interface em HTML, CSS e JavaScript (também a versão web) |
-| `mobile/` | App Expo (experimental) |
+| `ui/` | Interface em HTML, CSS e JavaScript (também o app web do iPhone) |
+| `mobile/` | App Expo antigo, substituído pelo app web |
 | `supabase/` | Esquema do banco usado pela sincronização |
 | `assets/`, `scripts/` | Ícones e como gerá-los |
 | `installer/` | Instalador (Inno Setup) |
@@ -21,12 +21,13 @@ cargo build --release
 ```
 
 - Não há etapa de build na interface. Para testá-la no navegador, sirva a pasta `ui/` (`npx serve ui`).
+- A lógica de sincronização existe em `src/sync_plan.rs` e em `planSync` (`ui/pwa_bridge.js`): altere as duas juntas.
 - Nunca inclua chaves, URLs de projetos pessoais ou notas reais em código, testes ou capturas.
 
 ## Publicar uma versão
 
 1. Atualize `version` no `Cargo.toml`.
-2. Crie e envie a tag: `git tag v0.1.0` e `git push origin v0.1.0`.
+2. Crie e envie a tag: `git tag v0.2.0` e `git push origin v0.2.0`.
 3. O workflow **Release** testa, compila e publica o instalador, o zip portátil e os hashes.
 
 ## Falhas de segurança

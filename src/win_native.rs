@@ -52,7 +52,7 @@ impl Drop for SingleInstanceGuard {
     }
 }
 
-/// Ensures only one Folio instance runs at a time.
+/// Ensures only one Vinco instance runs at a time.
 /// Returns `None` if another instance is already active (and brings it to foreground).
 pub fn acquire_single_instance(window_title: &str) -> Option<SingleInstanceGuard> {
     #[cfg(windows)]
@@ -126,7 +126,7 @@ pub fn apply_window_chrome(hwnd_raw: isize, dark: bool) {
     }
 }
 
-/// Reliably summons and focuses the Folio window when triggered from a global hotkey,
+/// Reliably summons and focuses the Vinco window when triggered from a global hotkey,
 /// preserving maximized/fullscreen state instead of unmaximizing it.
 pub fn force_foreground(hwnd_raw: isize, maximized: bool) {
     #[cfg(windows)]
@@ -226,12 +226,12 @@ pub fn is_windows_dark_mode() -> bool {
     }
 }
 
-/// Registers or removes Folio from Windows user startup (`HKCU\...\Run`).
+/// Registers or removes Vinco from Windows user startup (`HKCU\...\Run`).
 pub fn set_launch_at_startup(enabled: bool, start_minimized: bool) -> Result<(), String> {
     #[cfg(windows)]
     unsafe {
         let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-        let name = to_wide("Folio");
+        let name = to_wide("Vinco");
         let mut hkey = HKEY::default();
         RegOpenKeyExW(
             HKEY_CURRENT_USER,
@@ -245,7 +245,7 @@ pub fn set_launch_at_startup(enabled: bool, start_minimized: bool) -> Result<(),
 
         let result = if enabled {
             let exe = std::env::current_exe()
-                .map_err(|e| format!("Não foi possível localizar o executável do Folio: {e}"))?;
+                .map_err(|e| format!("Não foi possível localizar o executável do Vinco: {e}"))?;
             let cmd = if start_minimized {
                 format!("\"{}\" --minimized", exe.display())
             } else {
@@ -260,6 +260,9 @@ pub fn set_launch_at_startup(enabled: bool, start_minimized: bool) -> Result<(),
             let _ = RegDeleteValueW(hkey, PCWSTR(name.as_ptr()));
             Ok(())
         };
+        // Entry written under the app's previous name
+        let legacy = to_wide("Folio");
+        let _ = RegDeleteValueW(hkey, PCWSTR(legacy.as_ptr()));
 
         let _ = RegCloseKey(hkey);
         result

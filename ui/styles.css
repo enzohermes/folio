@@ -1,5 +1,5 @@
 /* ============================================================================
-   Folio — 2-Row Interlocked Modular Card Architecture
+   Vinco — 2-Row Interlocked Modular Card Architecture
    ----------------------------------------------------------------------------
    Clean solid matte cards, concentric curved borders, zero dividers, engraved
    camouflaged hotkey footer, integrated status footer inside the workspace
@@ -4539,6 +4539,239 @@ kbd {
 .modal-body { display: flex; flex-direction: column; gap: 16px; font-size: 13.5px; color: var(--text-secondary); line-height: 1.55; }
 .modal-body p { margin: 0; }
 .modal-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+/* "Sincronizar" dialog */
+.modal-card.modal-card-sync {
+  max-width: 560px;
+  max-height: calc(100dvh - 32px);
+}
+
+.modal-card-sync .modal-body,
+.sync-dialog {
+  min-height: 0;
+}
+
+.sync-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.sync-loading,
+.sync-error {
+  padding: 24px 0;
+  text-align: center;
+}
+
+.sync-error {
+  color: var(--danger, #dc2626);
+}
+
+.sync-dialog > .btn {
+  align-self: center;
+}
+
+.sync-paths {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+}
+
+.sync-paths > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.sync-paths dt {
+  flex: 0 0 96px;
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
+
+.sync-paths dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.sync-seg {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--bg-hover);
+}
+
+.sync-seg button {
+  flex: 1;
+  min-height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.sync-seg button[aria-pressed="true"] {
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--shadow-card);
+}
+
+.sync-flow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sync-flow > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-subcard);
+  border-radius: 12px;
+}
+
+.sync-flow strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.sync-flow span {
+  font-size: 12px;
+}
+
+.sync-flow > .is-off,
+.sync-folder.is-off {
+  opacity: 0.5;
+}
+
+.sync-folders-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.sync-folders {
+  flex: 1 1 auto;
+  min-height: 80px;
+  max-height: 232px;
+  overflow-y: auto;
+  border: 1px solid var(--border-subcard);
+  border-radius: 12px;
+}
+
+.sync-folders > .sync-note {
+  padding: 16px;
+}
+
+.sync-folder + .sync-folder {
+  border-top: 1px solid var(--border-subcard);
+}
+
+.sync-folder-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.sync-folder-main input {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  accent-color: var(--btn-primary-bg);
+}
+
+.sync-folder-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sync-folder-name {
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sync-folder-size,
+.sync-item-size {
+  font-size: 11.5px;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sync-folder-badges {
+  display: flex;
+  gap: 4px;
+}
+
+.sync-badge,
+.sync-tag {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  font-size: 11.5px;
+  line-height: 20px;
+  white-space: nowrap;
+  color: var(--text-primary);
+}
+
+.sync-tag[data-kind="new"] { background: rgba(34, 197, 94, 0.18); }
+.sync-tag[data-kind="conflict"] { background: rgba(234, 179, 8, 0.24); }
+.sync-tag[data-kind="deleted"] { background: rgba(220, 38, 38, 0.18); }
+
+.sync-folder details {
+  padding: 0 12px 8px 40px;
+  font-size: 12px;
+}
+
+.sync-folder summary {
+  cursor: pointer;
+  color: var(--text-tertiary);
+}
+
+.sync-folder ul {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.sync-folder li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+}
+
+.sync-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-body .sync-note {
+  font-size: 12px;
+  color: var(--text-tertiary);
+}
 
 .toast {
   position: fixed;
@@ -12765,4 +12998,184 @@ li.task-item.is-restored {
 
 .ft-cell-popover.is-color .ft-color-panel {
   padding: 8px;
+}
+
+/* ============================================================================
+   Phone web app (kept last so it wins over the desktop layout rules)
+   ============================================================================ */
+
+@media (max-width: 760px) {
+  :root[data-platform="pwa"] .app-stage {
+    height: var(--app-height, 100dvh);
+  }
+
+  :root[data-platform="pwa"].has-keyboard .app-stage {
+    padding-bottom: 4px;
+  }
+
+  :root[data-platform="pwa"].has-keyboard .workspace-footer {
+    display: none;
+  }
+
+  /* Drawer: dimmed page behind it, its own toggle stays reachable on top */
+  :root[data-platform="pwa"] .app-stage:not(.sidebar-collapsed)::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 155;
+    background: rgba(0, 0, 0, 0.36);
+  }
+
+  :root[data-platform="pwa"] .leading-dock {
+    z-index: 170;
+  }
+
+  :root[data-platform="pwa"] .engraved-hotkey-stamp {
+    display: none;
+  }
+
+  /* Room for six note actions: the calendar stays on the home screen, and the
+     toolbar has a single position on a phone */
+  :root[data-platform="pwa"] #btn-calendar-today,
+  :root[data-platform="pwa"] #btn-qa-dock,
+  :root[data-platform="pwa"] #btn-qa-layout {
+    display: none !important;
+  }
+
+  :root[data-platform="pwa"] #titlebar .cmd-leading {
+    flex: 0 0 auto;
+    padding-left: 0;
+  }
+
+  :root[data-platform="pwa"] #titlebar .note-header-actions {
+    margin-left: auto;
+  }
+
+  /* The top line only has room for the dock and the note actions */
+  :root[data-platform="pwa"] #titlebar .topbar-sidebar-only,
+  :root[data-platform="pwa"] #toolbar-breadcrumb,
+  :root[data-platform="pwa"] #top-tabs-bar,
+  :root[data-platform="pwa"] .cmd-trailing-zone {
+    display: none !important;
+  }
+
+  :root[data-platform="pwa"] #titlebar .note-header-actions {
+    gap: 0;
+    padding-right: 4px;
+  }
+
+  :root[data-platform="pwa"] .leading-dock .icon-btn,
+  :root[data-platform="pwa"] .note-header-actions .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  :root[data-platform="pwa"] .leading-dock {
+    gap: 0;
+    top: calc(12px + env(safe-area-inset-top, 0px));
+  }
+
+  /* Title always on its own line, under the buttons */
+  :root[data-platform="pwa"] .app-stage #titlebar ~ .workspace-row .note-title-bar {
+    margin-top: 40px;
+    padding-right: 0;
+  }
+
+  /* Below 16px iOS zooms the page when a field gets focus */
+  :root[data-platform="pwa"] :is(input, textarea, select, [contenteditable="true"]) {
+    font-size: max(16px, 1em);
+  }
+
+  :root[data-platform="pwa"] .editor-title {
+    font-size: 22px;
+  }
+
+  /* Wide tables scroll sideways instead of squeezing their text */
+  :root[data-platform="pwa"] .folio-table-wrap .ft-scroll-area {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  :root[data-platform="pwa"] .folio-table-wrap table.folio-table {
+    table-layout: auto !important;
+    width: max-content !important;
+    min-width: 100% !important;
+  }
+
+  :root[data-platform="pwa"] .folio-table-wrap table.folio-table :is(th, td) {
+    min-width: 112px;
+  }
+
+  :root[data-platform="pwa"] .folio-table-wrap table.folio-table :is(th, td)[data-col-type="check"] {
+    min-width: 44px;
+  }
+
+  :root[data-platform="pwa"] .popover-card {
+    max-width: calc(100vw - 32px);
+    max-height: calc(var(--app-height, 100dvh) - 120px);
+    overflow-y: auto;
+  }
+
+  :root[data-platform="pwa"] .menu-item {
+    min-height: 44px;
+  }
+
+  :root[data-platform="pwa"] .quick-actions-bar .tool-btn {
+    min-width: 36px;
+    height: 36px;
+  }
+
+  /* Keyboard shortcuts mean nothing on a phone */
+  :root[data-platform="pwa"] :is(.home-scroll kbd, .home-guide-item) {
+    display: none;
+  }
+
+  /* Settings: categories become a strip above the page */
+  :root[data-platform="pwa"] .settings-modal-dialog {
+    flex-direction: column;
+  }
+
+  :root[data-platform="pwa"] .settings-modal-rail {
+    width: 100%;
+    flex: 0 0 auto;
+    padding: 8px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-subcard);
+  }
+
+  :root[data-platform="pwa"] .settings-modal-rail-head {
+    padding-right: 40px;
+  }
+
+  :root[data-platform="pwa"] .settings-cat-list {
+    flex: 0 0 auto;
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  :root[data-platform="pwa"] .settings-cat-btn {
+    width: auto;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  :root[data-platform="pwa"] .settings-modal-main {
+    min-height: 0;
+  }
+
+  /* A control that does not fit beside its label goes under it */
+  :root[data-platform="pwa"] .settings-modal-main .settings-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  :root[data-platform="pwa"] .settings-modal-main .settings-row > .settings-row-info {
+    flex: 1 1 200px;
+  }
+
+  :root[data-platform="pwa"] .settings-modal-main .settings-row > :not(.settings-row-info) {
+    max-width: 100%;
+    overflow-x: auto;
+  }
 }

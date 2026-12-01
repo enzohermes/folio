@@ -1,6 +1,6 @@
 # IA e MCP
 
-Tudo aqui é **opcional**, vem **desligado** e funciona no app do Windows. O Folio não inclui chaves nem intermedeia chamadas: o app fala direto com o provedor que você escolher, e o custo é cobrado na sua conta dele.
+Tudo aqui é **opcional**, vem **desligado** e funciona no app do Windows. O Vinco não inclui chaves nem intermedeia chamadas: o app fala direto com o provedor que você escolher, e o custo é cobrado na sua conta dele.
 
 ## Configurar um provedor
 
@@ -40,4 +40,4 @@ Ferramentas: `list_notes`, `read_note`, `search_notes`, `list_folders` e, fora d
 
 - O servidor escuta apenas em `127.0.0.1` e recusa chamadas vindas de páginas da web.
 - Sem token, qualquer programa no seu computador pode usá-lo. Prefira definir um e, se só precisar de consulta, ligue o **modo somente leitura**.
-- As chaves de API ficam em texto simples em `%APPDATA%\Folio\config.json`.
+- As chaves de API ficam em texto simples em `%APPDATA%\Vinco\config.json`.
